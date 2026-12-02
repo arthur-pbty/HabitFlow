@@ -202,7 +202,10 @@ struct HabitFlowPersistenceTests {
     @Test("Une pause de plusieurs jours mémorise toutes les journées concernées")
     func multiDayPauseKeepsEveryPausedDay() throws {
         let store = try makeStore()
-        let habit = Habit(name: "Repos")
+        // L'habitude doit exister avant la fenêtre de pause testée : sans
+        // cette date de création, `isDue` refuse correctement toute journée
+        // antérieure à la création et le test ne mesurerait plus la pause.
+        let habit = Habit(name: "Repos", createdAt: day(daysAgo: 10))
         store.context.insert(habit)
         try store.context.save()
 
