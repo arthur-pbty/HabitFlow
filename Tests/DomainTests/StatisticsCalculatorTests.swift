@@ -1,0 +1,417 @@
+import XCTest
+@testable import HabitFlowDomain
+
+final class StatisticsCalculatorTests: XCTestCase {
+    private var calendar: Calendar!
+
+    override func setUp() {
+        super.setUp()
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        cal.locale = Locale(identifier: "fr_FR")
+        cal.firstWeekday = 2
+        cal.minimumDaysInFirstWeek = 4
+        calendar = cal
+    }
+
+    override func tearDown() {
+        calendar = nil
+        super.tearDown()
+    }
+
+    // MARK: - Helpers
+
+    private func day(_ year: Int, _ month: Int, _ dayOfMonth: Int) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = dayOfMonth
+        components.hour = 12
+        let date = calendar.date(from: components)!
+        return calendar.startOfDay(for: date)
+    }
+
+    private func noons(_ year: Int, _ month: Int, _ dayOfMonth: Int, hour: Int = 12) -> Date {
+        calendar.date(
+            from: DateComponents(year: year, month: month, day: dayOfMonth, hour: hour)
+        )!
+    }
+
+    private func calculator() -> StatisticsCalculator {
+        StatisticsCalculator(calendar: calendar)
+    }
+
+    private func snapshot(
+        created: Date,
+        frequency: HabitFrequency = .daily,
+        weekdays: Set<Weekday> = Set(Weekday.allCases),
+        target: Int = 3,
+        pausedAt: Date? = nil,
+        pausedDays: [Date] = [],
+        completions: [Date] = []
+    ) -> HabitSnapshot {
+        HabitSnapshot(
+            createdAt: created,
+            frequency: frequency,
+            weekdays: weekdays,
+            timesPerWeek: target,
+            pausedAt: pausedAt,
+            pausedDays: Set(pausedDays),
+            completions: Set(completions)
+        )
+    }
+
+    // MARK: - Quotidien
+
+    func testCurrentStreakWithTodayNotYetCompleted() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            completions: [day(2026, 5, 1), day(2026, 5, 2), day(2026, 5, 3)]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 4))
+
+        XCTAssertEqual(stats.currentStreak, 3)
+        XCTAssertEqual(stats.bestStreak, 3)
+        XCTAssertEqual(stats.opportunities, 4)
+        XCTAssertEqual(stats.successes, 3)
+        XCTAssertEqual(stats.successRate, 0.75, accuracy: 0.0001)
+        XCTAssertEqual(stats.streakUnit, .days)
+    }
+
+    func testTodayCompletionExtendsCurrentStreak() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            completions: (1...4).map { day(2026, 5, $0) }
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 4))
+
+        XCTAssertEqual(stats.currentStreak, 4)
+        XCTAssertEqual(stats.bestStreak, 4)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testBestStreakIsKeptWhenCurrentStreakBreaks() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            completions: [
+                day(2026, 5, 1), day(2026, 5, 2), day(2026, 5, 3),
+                day(2026, 5, 5), day(2026, 5, 6)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 7))
+
+        XCTAssertEqual(stats.currentStreak, 2)
+        XCTAssertEqual(stats.bestStreak, 3)
+        XCTAssertEqual(stats.opportunities, 7)
+        XCTAssertEqual(stats.successes, 5)
+        XCTAssertEqual(stats.successRate, 5.0 / 7.0, accuracy: 0.0001)
+    }
+
+    func testLeapDayAndMonthBoundary() {
+        let habit = snapshot(
+            created: day(2024, 2, 27),
+            completions: [
+                day(2024, 2, 27), day(2024, 2, 28), day(2024, 2, 29), day(2024, 3, 1)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2024, 3, 1))
+
+        XCTAssertEqual(stats.currentStreak, 4)
+        XCTAssertEqual(stats.bestStreak, 4)
+        XCTAssertEqual(stats.opportunities, 4)
+    }
+
+    // MARK: - Jours précis
+
+    func testSpecificDaysIgnoresOtherWeekdays() {
+        let weekdays: Set<Weekday> = [.monday, .wednesday, .friday]
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .specificDays,
+            weekdays: weekdays,
+            completions: [day(2026, 6, 1), day(2026, 6, 3)]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 5))
+
+        XCTAssertEqual(stats.currentStreak, 2)
+        XCTAssertEqual(stats.bestStreak, 2)
+        XCTAssertEqual(stats.opportunities, 3)
+        XCTAssertEqual(stats.successes, 2)
+        XCTAssertEqual(stats.successRate, 2.0 / 3.0, accuracy: 0.0001)
+    }
+
+    func testSpecificDaysCompletionOnSelectedDay() {
+        let weekdays: Set<Weekday> = [.monday, .wednesday, .friday]
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .specificDays,
+            weekdays: weekdays,
+            completions: [day(2026, 6, 1), day(2026, 6, 3), day(2026, 6, 5)]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 5))
+
+        XCTAssertEqual(stats.currentStreak, 3)
+        XCTAssertEqual(stats.bestStreak, 3)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    // MARK: - Hebdomadaire
+
+    func testWeeklyCurrentStreakWithCurrentWeekInProgress() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2), day(2026, 6, 3),
+                day(2026, 6, 8), day(2026, 6, 9)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 10))
+
+        XCTAssertEqual(stats.currentStreak, 1)
+        XCTAssertEqual(stats.bestStreak, 1)
+        XCTAssertEqual(stats.opportunities, 6)
+        XCTAssertEqual(stats.successes, 5)
+        XCTAssertEqual(stats.successRate, 5.0 / 6.0, accuracy: 0.0001)
+        XCTAssertEqual(stats.streakUnit, .weeks)
+    }
+
+    func testWeeklyCurrentStreakCountsCompletedCurrentWeek() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2), day(2026, 6, 3),
+                day(2026, 6, 8), day(2026, 6, 9), day(2026, 6, 10)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 10))
+
+        XCTAssertEqual(stats.currentStreak, 2)
+        XCTAssertEqual(stats.bestStreak, 2)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testWeeklyPartialWeekIsNotASuccess() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2),
+                day(2026, 6, 8), day(2026, 6, 9)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 10))
+
+        XCTAssertEqual(stats.currentStreak, 0)
+        XCTAssertEqual(stats.bestStreak, 0)
+        XCTAssertEqual(stats.successes, 4)
+        XCTAssertEqual(stats.opportunities, 6)
+    }
+
+    func testWeeklyPauseMakesAnUnmetWeekNeutral() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 1,
+            pausedDays: [day(2026, 6, 9)],
+            completions: [day(2026, 6, 1), day(2026, 6, 15)]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 16))
+
+        XCTAssertEqual(stats.currentStreak, 2)
+        XCTAssertEqual(stats.bestStreak, 2)
+        XCTAssertEqual(stats.opportunities, 2)
+        XCTAssertEqual(stats.successes, 2)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testWeeklyDueStopsWhenTargetIsReachedBeforeTheDay() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 2,
+            completions: [day(2026, 6, 1), day(2026, 6, 2)]
+        )
+
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 6, 3), now: noons(2026, 6, 3)))
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 2), now: noons(2026, 6, 2)))
+    }
+
+    func testWeeklyDueStaysTrueOnCompletionDay() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completions: [day(2026, 6, 1)]
+        )
+
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 1), now: noons(2026, 6, 1)))
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 2), now: noons(2026, 6, 2)))
+    }
+
+    // MARK: - Pause
+
+    func testPauseFreezesStatisticsWithoutCountingPauseDay() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            pausedAt: noons(2026, 5, 4, hour: 10),
+            completions: [day(2026, 5, 1), day(2026, 5, 2), day(2026, 5, 3)]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 10))
+
+        XCTAssertEqual(stats.currentStreak, 3)
+        XCTAssertEqual(stats.bestStreak, 3)
+        XCTAssertEqual(stats.opportunities, 3)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testResumedHabitIgnoresPastPausedDays() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            pausedDays: [day(2026, 5, 4), day(2026, 5, 5)],
+            completions: [
+                day(2026, 5, 1), day(2026, 5, 2), day(2026, 5, 3), day(2026, 5, 6)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 6))
+
+        XCTAssertEqual(stats.currentStreak, 4)
+        XCTAssertEqual(stats.bestStreak, 4)
+        XCTAssertEqual(stats.opportunities, 4)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testSchedulerSkipsPausedDaysAfterResume() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            pausedDays: [day(2026, 5, 4), day(2026, 5, 5)]
+        )
+
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 5, 3), now: noons(2026, 5, 6)))
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 5, 4), now: noons(2026, 5, 6)))
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 5, 5), now: noons(2026, 5, 6)))
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 5, 6), now: noons(2026, 5, 6)))
+    }
+
+    func testSchedulerDoesNotReportPausedHabitAsDue() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            pausedAt: noons(2026, 5, 4, hour: 10)
+        )
+
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 5, 3), now: noons(2026, 5, 10)))
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 5, 4), now: noons(2026, 5, 10)))
+    }
+
+    // MARK: - Progression et agrégats
+
+    func testWeeklyProgressCountsTargetAsExpected() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 2,
+            completions: [day(2026, 6, 1)]
+        )
+        let interval = calendar.dateInterval(of: .weekOfYear, for: day(2026, 6, 5))!
+        let progress = calculator().progress(
+            for: [habit],
+            in: interval,
+            now: noons(2026, 6, 5)
+        )
+
+        XCTAssertEqual(progress.expected, 2)
+        XCTAssertEqual(progress.completed, 1)
+        XCTAssertEqual(progress.fraction, 0.5, accuracy: 0.0001)
+    }
+
+    func testGlobalStreakCombinesHabits() {
+        let first = snapshot(
+            created: day(2026, 5, 1),
+            completions: [day(2026, 5, 1), day(2026, 5, 2)]
+        )
+        let second = snapshot(
+            created: day(2026, 5, 1),
+            completions: [day(2026, 5, 3), day(2026, 5, 4)]
+        )
+        let streaks = calculator().globalStreaks(
+            habits: [first, second],
+            now: noons(2026, 5, 4)
+        )
+
+        XCTAssertEqual(streaks.current, 4)
+        XCTAssertEqual(streaks.best, 4)
+    }
+
+    func testGlobalStreakKeepsYesterdayWhenTodayIsEmpty() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            completions: [day(2026, 5, 1), day(2026, 5, 2), day(2026, 5, 3)]
+        )
+        let streaks = calculator().globalStreaks(
+            habits: [habit],
+            now: noons(2026, 5, 4)
+        )
+
+        XCTAssertEqual(streaks.current, 3)
+        XCTAssertEqual(streaks.best, 3)
+    }
+
+    func testAggregateUsesWeightedSuccessRate() {
+        let daily = snapshot(
+            created: day(2026, 5, 1),
+            completions: [day(2026, 5, 1), day(2026, 5, 2)]
+        )
+        let weekly = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 2,
+            completions: [day(2026, 6, 1)]
+        )
+        let aggregate = calculator().aggregate([daily, weekly], now: noons(2026, 6, 2))
+
+        XCTAssertEqual(aggregate.totalCompletions, 3)
+        XCTAssertEqual(aggregate.activeHabitCount, 2)
+        XCTAssertGreaterThan(aggregate.successRate, 0)
+        XCTAssertLessThanOrEqual(aggregate.successRate, 1)
+    }
+
+    func testDailyActivityUsesRealData() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            completions: [day(2026, 6, 2), day(2026, 6, 3)]
+        )
+        let activity = calculator().dailyActivity(
+            for: [habit],
+            days: 3,
+            now: noons(2026, 6, 3)
+        )
+
+        XCTAssertEqual(activity.count, 3)
+        XCTAssertEqual(activity.map(\.completed), [0, 1, 1])
+        XCTAssertEqual(activity.map(\.expected), [1, 1, 1])
+    }
+
+    func testWeeklyTargetIsClamped() {
+        let low = snapshot(created: day(2026, 6, 1), frequency: .weekly, target: 0)
+        let high = snapshot(created: day(2026, 6, 1), frequency: .weekly, target: 12)
+
+        XCTAssertEqual(low.weeklyTarget, 1)
+        XCTAssertEqual(high.weeklyTarget, 7)
+    }
+
+    func testFutureDatesAreNeverDue() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(created: day(2026, 6, 1))
+
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 6, 5), now: noons(2026, 6, 3)))
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 3), now: noons(2026, 6, 3)))
+    }
+}

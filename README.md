@@ -1,0 +1,463 @@
+# HabitFlow
+
+Application iOS native de suivi d'habitudes, écrite en Swift 6 avec SwiftUI et
+SwiftData. L'interface est intégralement en français, fonctionne hors ligne et
+ne dépend d'aucun service externe.
+
+- Identifiant de bundle : `fr.arthurp.habitflow`
+- Cible : iPhone, iOS 17.0 ou ultérieur (optimisée pour iPhone 12 mini)
+- Langage : Swift 6, concurrence stricte
+- Interface : SwiftUI, SF Symbols, SF Pro, couleurs système
+- Persistance : SwiftData
+- Graphiques : Swift Charts
+- Rappels : notifications locales via `UserNotifications`
+- Génération du projet : XcodeGen
+- Intégration continue : Codemagic (IPA non signé pour SideStore)
+
+> État de validation : les calculs métier ont été exécutés sous Linux avec
+> Swift 6.2 (23 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
+> l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
+> d'un SDK iOS. Voir la section « Limites connues ».
+
+## Sommaire
+
+1. [Fonctionnalités](#fonctionnalités)
+2. [Structure du projet](#structure-du-projet)
+3. [Architecture et règles métier](#architecture-et-règles-métier)
+4. [Prérequis](#prérequis)
+5. [Générer et lancer le projet sur macOS](#générer-et-lancer-le-projet-sur-macos)
+6. [Tests](#tests)
+7. [Compilation Codemagic et installation avec SideStore](#compilation-codemagic-et-installation-avec-sidestore)
+8. [Données et confidentialité](#données-et-confidentialité)
+9. [Utilisation quotidienne](#utilisation-quotidienne)
+10. [Dépannage](#dépannage)
+11. [Limites connues](#limites-connues)
+12. [Publication sur GitLab](#publication-sur-gitlab)
+
+## Fonctionnalités
+
+### Aujourd'hui
+
+- Tableau de bord du jour avec anneau de progression.
+- Nombre d'habitudes actives, validées et restantes.
+- Série globale en cours et meilleure série.
+- Validation en un geste, avec retour haptique.
+- État « journée de repos » lorsqu'aucune habitude n'est prévue.
+- Création rapide d'une habitude depuis l'écran principal.
+
+### Habitudes
+
+- Création, modification et suppression d'habitudes.
+- Trois fréquences : quotidienne, jours précis, objectif hebdomadaire.
+- Choix d'une icône SF Symbols et d'une couleur parmi dix teintes.
+- Description et objectif libres (durée, distance, quantité, etc.).
+- Mise en pause et réactivation sans perdre l'historique.
+- Suppression en cascade des validations associées.
+- Tri stable par ordre de création et ordre personnalisé.
+
+### Progrès
+
+- Vue d'ensemble : validations, taux de réussite, séries.
+- Progression de la semaine et du mois.
+- Graphique d'activité sur 7 ou 30 jours (validations et occasions prévues).
+- Histogramme des huit dernières semaines.
+- Détail par habitude : taux de réussite, série, record, pause.
+
+### Calendrier
+
+- Grille mensuelle complète, semaine commençant le lundi.
+- Code couleur : journée complète, partielle, prévue, future.
+- Sélection d'un jour et détail des habitudes concernées.
+- Validation ou annulation d'une validation pour un jour passé.
+- Navigation mois par mois et retour rapide à aujourd'hui.
+
+### Réglages
+
+- Thème Système, Clair ou Sombre, mémorisé localement.
+- État des autorisations de notifications.
+- Explication avant toute demande d'autorisation.
+- Accès direct aux réglages iOS en cas de refus.
+- Réinitialisation des habitudes ou suppression totale des données.
+- Informations de version et de confidentialité.
+
+### Rappels locaux
+
+- Un rappel par habitude, à l'heure choisie.
+- Jours de rappel déduits de la fréquence :
+  - quotidienne : tous les jours ;
+  - jours précis : uniquement les jours sélectionnés ;
+  - hebdomadaire : tous les jours, la répartition restant libre sur la semaine.
+- Aucune autorisation demandée au premier lancement.
+- Réalignement automatique des notifications au lancement et au retour au
+  premier plan.
+- Suppression des notifications lors d'une pause, d'une suppression ou d'une
+  réinitialisation.
+
+### Interface
+
+- Mode clair et mode sombre automatiques.
+- Dynamic Type respecté, y compris sur iPhone 12 mini.
+- Zones tactiles d'au moins 44 points.
+- Libellés d'accessibilité en français.
+- Aucun emoji dans l'application.
+- Aucune police ou icône externe.
+
+## Structure du projet
+
+```text
+habitrack/
+├── project.yml                  # Spécification XcodeGen
+├── codemagic.yaml               # Workflow Codemagic non signé
+├── Package.swift                # SwiftPM limité au domaine (tests Linux)
+├── README.md
+├── .gitignore
+├── Sources/
+│   ├── App/
+│   │   ├── HabitFlowApp.swift
+│   │   └── RootView.swift
+│   ├── Components/
+│   │   ├── CommonViews.swift
+│   │   ├── HabitControls.swift
+│   │   └── HabitRow.swift
+│   ├── Domain/
+│   │   ├── AppCalendar.swift
+│   │   ├── HabitFrequency.swift
+│   │   ├── HabitSnapshot.swift
+│   │   ├── SchedulingEngine.swift
+│   │   ├── StatisticsCalculator.swift
+│   │   └── Weekday.swift
+│   ├── Models/
+│   │   ├── Habit.swift
+│   │   ├── HabitCompletion.swift
+│   │   └── ThemePreference.swift
+│   ├── Persistence/
+│   │   └── ModelContainerFactory.swift
+│   ├── Resources/
+│   │   └── Assets.xcassets/
+│   ├── Services/
+│   │   ├── HabitService.swift
+│   │   ├── NotificationService.swift
+│   │   └── PreferencesStore.swift
+│   ├── Utilities/
+│   │   ├── AppFormatters.swift
+│   │   ├── DesignSystem.swift
+│   │   └── Haptics.swift
+│   └── Views/
+│       ├── Calendar/
+│       ├── Dashboard/
+│       ├── Habits/
+│       ├── Settings/
+│       └── Statistics/
+└── Tests/
+    ├── DomainTests/
+    │   └── StatisticsCalculatorTests.swift
+    └── HabitFlowTests/
+        └── HabitFlowPersistenceTests.swift
+```
+
+Le projet Xcode (`HabitFlow.xcodeproj`) est généré à la demande et n'est pas
+versionné.
+
+## Architecture et règles métier
+
+### Séparation des responsabilités
+
+- `Sources/Domain` contient uniquement de la logique pure, sans SwiftUI ni
+  SwiftData. Ces fichiers sont compilés par SwiftPM pour permettre les tests
+  sous Linux.
+- `Sources/Models` contient les modèles SwiftData et leur conversion vers des
+  instantanés immuables (`HabitSnapshot`).
+- `Sources/Services` contient les écritures SwiftData, les notifications et les
+  préférences.
+- `Sources/Views` contient l'interface SwiftUI et les modèles d'écran
+  observables.
+- `StatisticsCalculator` et `SchedulingEngine` sont les seules sources de
+  vérité pour les séries, les échéances et les progressions.
+
+### Calendrier
+
+- Calendrier grégorien, locale `fr_FR`, premier jour de semaine lundi.
+- Fuseau horaire de l'appareil.
+- Une validation est toujours enregistrée au début de la journée locale.
+- Les jours futurs ne sont jamais considérés comme attendus.
+
+### Fréquences
+
+- **Quotidienne** : une occasion chaque jour à partir de la date de création.
+- **Jours précis** : une occasion uniquement les jours sélectionnés.
+- **Hebdomadaire** : l'objectif est un nombre de validations par semaine. Une
+  habitude reste attendue tant que l'objectif de la semaine n'a pas été atteint
+  avant le jour courant. Le jour même reste attendu après validation afin que
+  le dénominateur de la progression quotidienne ne change pas en cours de
+  journée.
+
+### Séries
+
+- Une série quotidienne ou par jours précis compte les occasions consécutives
+  validées.
+- Une série hebdomadaire compte les semaines consécutives dont l'objectif a été
+  atteint.
+- La semaine ou le jour en cours ne casse pas la série tant qu'il reste du
+  temps pour valider.
+- La série globale compte les jours consécutifs comportant au moins une
+  validation, toutes habitudes confondues.
+
+### Pause
+
+- La mise en pause prend effet le jour même : ce jour n'est ni attendu ni
+  compté comme un échec.
+- Les statistiques sont figées sur la dernière journée active pendant la pause.
+- Les jours de pause sont mémorisés dans l'habitude. Après réactivation, ils
+  restent exclus des occasions, des séries et des taux de réussite.
+- Une semaine entièrement passée en pause est ignorée dans les statistiques
+  hebdomadaires.
+
+### Données SwiftData
+
+Deux modèles persistants :
+
+| Modèle | Rôle |
+| --- | --- |
+| `Habit` | Nom, description, objectif, icône, couleur, fréquence, jours, objectif hebdomadaire, rappel, pause, ordre |
+| `HabitCompletion` | Jour normalisé, date de création, relation vers l'habitude |
+
+La relation `Habit.completions` utilise une suppression en cascade. Le conteneur
+est créé par `ModelContainerFactory`. En cas d'échec du stockage persistant,
+l'application bascule sur un stockage en mémoire plutôt que de planter, sans
+supprimer les données existantes.
+
+## Prérequis
+
+### Pour compiler l'application
+
+- macOS 14 ou ultérieur.
+- Xcode 16 ou ultérieur (Swift 6 et SDK iOS 17+).
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) :
+
+```bash
+brew install xcodegen
+```
+
+- Un compte Apple pour installer sur un appareil physique. Le simulateur ne
+  nécessite pas de compte payant.
+
+### Pour exécuter les tests du domaine sous Linux
+
+- Swift 6.0 ou ultérieur.
+- Aucun framework Apple propriétaire n'est requis.
+
+## Générer et lancer le projet sur macOS
+
+Depuis la racine du dépôt :
+
+```bash
+xcodegen generate --spec project.yml
+open HabitFlow.xcodeproj
+```
+
+Dans Xcode :
+
+1. Sélectionner le schéma `HabitFlow`.
+2. Choisir un simulateur iPhone, par exemple `iPhone 16`.
+3. Lancer avec `Cmd + R`.
+
+### Exécution sur un iPhone personnel
+
+1. Brancher l'iPhone et ouvrir Xcode.
+2. Dans l'onglet `Signing & Capabilities`, sélectionner votre équipe
+   personnelle.
+3. Vérifier que le bundle identifier reste `fr.arthurp.habitflow`, ou le
+   remplacer par un identifiant unique si nécessaire.
+4. Lancer sur l'appareil.
+5. Sur iOS 16 et ultérieur, activer le mode développeur dans
+   `Réglages > Confidentialité et sécurité > Mode développeur` si demandé.
+
+L'application ne nécessite ni compte, ni serveur, ni connexion Internet.
+
+## Tests
+
+### Tests du domaine sous Linux ou macOS
+
+`Package.swift` ne compile que `Sources/Domain` et `Tests/DomainTests`.
+
+```bash
+swift test
+```
+
+Résultat obtenu dans l'environnement de développement de ce dépôt, avec Swift
+6.2 sous Linux :
+
+```text
+Executed 23 tests, with 0 failures
+```
+
+Les tests couvrent notamment :
+
+- séries quotidiennes avec ou sans validation du jour ;
+- conservation du record après rupture ;
+- années bissextiles et changements de mois ;
+- jours précis ;
+- objectifs hebdomadaires et semaines incomplètes ;
+- calcul des échéances quotidiennes ;
+- pause, reprise et exclusion des jours passés en pause ;
+- progression hebdomadaire ;
+- série globale multi-habitudes ;
+- graphiques d'activité ;
+- bornes des objectifs hebdomadaires.
+
+### Tests SwiftData sur simulateur
+
+Les tests de persistance se trouvent dans
+`Tests/HabitFlowTests/HabitFlowPersistenceTests.swift`. Ils utilisent Swift
+Testing et des conteneurs SwiftData en mémoire.
+
+```bash
+xcodegen generate --spec project.yml
+xcodebuild test \
+  -project HabitFlow.xcodeproj \
+  -scheme HabitFlow \
+  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -derivedDataPath build/DerivedData \
+  -resultBundlePath build/HabitFlowTests.xcresult \
+  CODE_SIGNING_ALLOWED=NO
+```
+
+Ces tests couvrent la création, la modification, la suppression en cascade,
+la normalisation des validations, le refus des dates futures, les statistiques
+calculées depuis l'historique persisté, la pause, la mémorisation de toutes les
+journées d'une pause de plusieurs jours et la réinitialisation.
+
+Ils n'ont pas été exécutés dans l'environnement Linux de ce dépôt.
+
+## Compilation Codemagic et installation avec SideStore
+
+Le workflow `codemagic.yaml` produit un **IPA non signé**. Aucun certificat,
+profil de provisionnement ou identifiant Apple n'est stocké dans le dépôt.
+SideStore effectue la signature localement sur l'iPhone avec l'identifiant
+Apple de l'utilisateur.
+
+### Configurer Codemagic
+
+1. Pousser le dépôt sur GitLab (voir plus bas).
+2. Dans Codemagic, ajouter l'application et sélectionner le dépôt GitLab.
+3. Vérifier que le fichier `codemagic.yaml` est détecté à la racine.
+4. Lancer manuellement le workflow `HabitFlow — build non signé (SideStore)`.
+5. Récupérer l'artefact `HabitFlow-unsigned.ipa`.
+
+Le workflow :
+
+1. installe XcodeGen ;
+2. génère `HabitFlow.xcodeproj` ;
+3. résout les dépendances (aucune dépendance externe) ;
+4. exécute les tests sur le premier simulateur iPhone disponible ;
+5. compile l'application en Release pour `iphoneos` sans signature ;
+6. vérifie l'exécutable et l'`Info.plist` ;
+7. empaquette `Payload/HabitFlow.app` dans un IPA non signé.
+
+Aucun workflow de signature factice n'est fourni.
+
+### Installer avec SideStore
+
+1. Installer SideStore sur l'iPhone selon sa documentation officielle.
+2. Télécharger `HabitFlow-unsigned.ipa` depuis les artefacts Codemagic.
+3. Ouvrir ou importer l'IPA dans SideStore.
+4. Sélectionner l'identifiant Apple utilisé pour la signature locale.
+5. Lancer l'installation.
+6. Faire confiance au certificat de développeur dans
+   `Réglages > Général > VPN et gestion de l'appareil` si iOS le demande.
+
+Un identifiant Apple gratuit impose généralement une limite de sept jours avant
+renouvellement, ainsi qu'une limite sur le nombre d'applications signées.
+SideStore gère le renouvellement selon sa configuration.
+
+## Données et confidentialité
+
+- Toutes les données restent sur l'iPhone.
+- Aucun compte, aucun serveur, aucune télémétrie, aucune publicité.
+- Aucune connexion réseau n'est nécessaire au fonctionnement.
+- Les notifications sont uniquement locales.
+- La suppression totale efface les habitudes, l'historique et les préférences.
+- Aucun identifiant Apple ni secret de signature n'est présent dans le dépôt.
+
+## Utilisation quotidienne
+
+1. Ouvrir l'onglet `Aujourd'hui`.
+2. Valider les habitudes prévues en touchant le cercle à droite.
+3. Consulter la progression et la série globale.
+4. Utiliser `Habitudes` pour modifier, mettre en pause ou supprimer une
+   habitude.
+5. Consulter `Progrès` pour les graphiques et les taux de réussite.
+6. Utiliser `Calendrier` pour corriger un oubli sur un jour passé.
+7. Configurer le thème et les rappels dans `Réglages`.
+
+## Dépannage
+
+### `xcodegen: command not found`
+
+```bash
+brew install xcodegen
+```
+
+### Le projet Xcode n'existe pas
+
+Il est généré, pas versionné :
+
+```bash
+xcodegen generate --spec project.yml
+```
+
+### Erreur de signature sur appareil
+
+- Vérifier qu'une équipe est sélectionnée dans `Signing & Capabilities`.
+- Vérifier que le bundle identifier est unique si `fr.arthurp.habitflow` est
+  déjà utilisé par un autre certificat.
+- Pour Codemagic, conserver la compilation non signée : la signature est faite
+  par SideStore.
+
+### Les rappels n'apparaissent pas
+
+- Vérifier `Réglages > HabitFlow > Notifications`.
+- Vérifier que l'habitude n'est pas en pause.
+- Vérifier que l'heure et les jours de rappel correspondent à la fréquence.
+- Revenir dans l'application : les notifications sont réalignées au premier
+  plan.
+
+### Les tests SwiftData échouent sur le simulateur
+
+- Vérifier que le schéma `HabitFlow` est bien sélectionné.
+- Supprimer `build/` et relancer XcodeGen.
+- Vérifier que le simulateur choisi est disponible :
+
+```bash
+xcrun simctl list devices available
+```
+
+## Limites connues
+
+- Ce dépôt a été préparé sous Linux. La compilation iOS, les aperçus SwiftUI,
+  les tests SwiftData sur simulateur et la génération de l'IPA n'ont pas été
+  exécutés localement.
+- Aucun compte Apple, certificat ou profil n'a été créé. L'installation sur un
+  iPhone reste une étape manuelle via SideStore ou Xcode.
+- Aucune capture d'écran n'est incluse ; l'icône 1024 × 1024 est générée et
+  présente dans le catalogue d'assets.
+- Le workflow Codemagic doit être validé sur un runner macOS réel avant de
+  considérer l'IPA comme prêt à installer.
+- Un identifiant Apple gratuit impose le renouvellement périodique de la
+  signature.
+
+## Publication sur GitLab
+
+Le dépôt Git local est déjà initialisé sur la branche `main`, mais aucun commit
+n'a été créé et rien n'a été poussé. Pour publier le projet :
+
+```bash
+git add .
+git commit -m "Création de HabitFlow"
+git remote add origin git@gitlab.com:<compte>/habitrack.git
+git push -u origin main
+```
+
+Remplacer `<compte>` par le compte GitLab réel. Vérifier avant le premier push
+qu'aucun fichier local, certificat ou secret ne figure dans `git status`.

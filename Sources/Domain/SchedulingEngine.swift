@@ -1,0 +1,106 @@
+import Foundation
+
+/// Centralise la question « cette habitude est-elle attendue ce jour-là ? ».
+struct SchedulingEngine: Sendable {
+    var calendar: Calendar
+
+    init(calendar: Calendar = .habitFlow) {
+        self.calendar = calendar
+    }
+
+    /// Indique si une habitude est attendue à la date donnée.
+    ///
+    /// - Les habitudes quotidiennes sont attendues chaque jour.
+    /// - Les habitudes à jours précis sont attendues les jours choisis.
+    /// - Les habitudes hebdomadaires restent attendues tant que l'objectif de
+    ///   la semaine n'a pas été atteint avant ce jour. Le jour même reste
+    ///   attendu après validation afin que la progression quotidienne ne
+    ///   change pas de dénominateur en cours de journée.
+    func isDue(_ habit: HabitSnapshot, on date: Date, now: Date = .now) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.startOfDay(for: habit.createdAt)
+
+        guard day >= start, day <= today else { return false }
+
+        // Une journée passée en pause n'est jamais attendue, même après
+        // réactivation de l'habitude.
+        if habit.pausedDays.contains(day) { return false }
+
+        if let pausedAt = habit.pausedAt {
+            let pauseDay = calendar.startOfDay(for: pausedAt)
+            if day >= pauseDay { return false }
+        }
+
+        switch habit.frequency {
+        case .daily:
+            return true
+        case .specificDays:
+            return habit.weekdays.contains(weekday(for: day))
+        case .weekly:
+            let previous = completionDays(inWeekContaining: day, habit: habit)
+                .filter { $0 < day }
+                .count
+            return previous < habit.weeklyTarget
+        }
+    }
+
+    /// Habitudes actives attendues à une date, dans un ordre stable.
+    func dueHabits(_ habits: [HabitSnapshot], on date: Date, now: Date = .now) -> [HabitSnapshot] {
+        habits
+            .filter { !$0.isPaused && isDue($0, on: date, now: now) }
+            .sorted { lhs, rhs in
+                lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+    }
+
+    func weekday(for date: Date) -> Weekday {
+        Weekday(rawValue: calendar.component(.weekday, from: date)) ?? .monday
+    }
+
+    /// Jours de validation de l'habitude compris dans la semaine de `date`.
+    func completionDays(inWeekContaining date: Date, habit: HabitSnapshot) -> Set<Date> {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        let start = calendar.startOfDay(for: interval.start)
+        let end = calendar.startOfDay(for: interval.end)
+        return Set(habit.completions.filter { $0 >= start && $0 < end })
+    }
+
+    /// Nombre de validations de la semaine, plafonné à l'objectif.
+    func cappedCompletions(inWeekContaining date: Date, habit: HabitSnapshot) -> Int {
+        min(completionDays(inWeekContaining: date, habit: habit).count, habit.weeklyTarget)
+    }
+
+    /// Jours attendus pour une habitude entre deux bornes incluses.
+    func expectedDays(for habit: HabitSnapshot, from start: Date, through end: Date) -> [Date] {
+        let first = calendar.startOfDay(for: start)
+        let last = calendar.startOfDay(for: end)
+        guard first <= last else { return [] }
+
+        var result: [Date] = []
+        var cursor = first
+        var guardCounter = 0
+
+        while cursor <= last, guardCounter < 7_300 {
+            if isExpectedDay(habit, on: cursor), !habit.pausedDays.contains(cursor) {
+                result.append(cursor)
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+            guardCounter += 1
+        }
+        return result
+    }
+
+    /// Version sans prise en compte de la date du jour, utile pour l'historique.
+    func isExpectedDay(_ habit: HabitSnapshot, on date: Date) -> Bool {
+        switch habit.frequency {
+        case .daily:
+            return true
+        case .specificDays:
+            return habit.weekdays.contains(weekday(for: date))
+        case .weekly:
+            return true
+        }
+    }
+}

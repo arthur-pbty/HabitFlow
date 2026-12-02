@@ -1,0 +1,112 @@
+# HabitFlow — compilation iOS non signée pour installation personnelle.
+#
+# Ce workflow ne signe pas l'application : il produit un IPA non signé que
+# SideStore signe localement avec l'identifiant Apple de l'utilisateur.
+# Aucun certificat, profil ou identifiant Apple n'est stocké ici.
+#
+# Déclenchement manuel depuis Codemagic (bouton « Start new build »).
+
+workflows:
+  ios-unsigned:
+    name: HabitFlow — build non signé (SideStore)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        XCODE_PROJECT: HabitFlow.xcodeproj
+        SCHEME: HabitFlow
+        APP_NAME: HabitFlow
+        BUNDLE_ID: fr.arthurp.habitflow
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/Homebrew
+
+    scripts:
+      - name: Installer XcodeGen
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Générer le projet Xcode
+        script: |
+          set -e
+          xcodegen generate --spec project.yml
+          xcodebuild -list -project "$XCODE_PROJECT"
+
+      - name: Résoudre les dépendances
+        script: |
+          set -e
+          # Aucune dépendance externe : HabitFlow n'utilise que les frameworks
+          # Apple. Cette étape vérifie malgré tout la résolution du projet.
+          xcodebuild -resolvePackageDependencies \
+            -project "$XCODE_PROJECT" \
+            -scheme "$SCHEME"
+
+      - name: Exécuter les tests unitaires
+        script: |
+          set -euo pipefail
+          SIMULATOR_NAME=$(xcrun simctl list devices available \
+            | sed -n 's/^[[:space:]]*\(iPhone [^(]*\) (.*/\1/p' \
+            | head -n 1 \
+            | xargs)
+          if [ -z "$SIMULATOR_NAME" ]; then
+            echo "Aucun simulateur iPhone disponible sur cette image macOS."
+            exit 1
+          fi
+          echo "Simulateur utilisé : $SIMULATOR_NAME"
+          xcodebuild test \
+            -project "$XCODE_PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "platform=iOS Simulator,name=$SIMULATOR_NAME" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/HabitFlowTests.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Compiler l'application en Release (non signée)
+        script: |
+          set -euo pipefail
+          xcodebuild build \
+            -project "$XCODE_PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Vérifier l'application compilée
+        script: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/HabitFlow.app"
+          test -d "$APP_PATH" || { echo "Application introuvable : $APP_PATH"; exit 1; }
+          test -f "$APP_PATH/HabitFlow" || { echo "Exécutable introuvable"; exit 1; }
+          lipo -info "$APP_PATH/HabitFlow"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
+
+      - name: Empaqueter l'IPA non signé
+        script: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/HabitFlow.app"
+          rm -rf build/unsigned
+          mkdir -p build/unsigned/Payload
+          cp -R "$APP_PATH" build/unsigned/Payload/
+          cd build/unsigned
+          zip -qry ../HabitFlow-unsigned.ipa Payload
+          cd -
+          test -f build/HabitFlow-unsigned.ipa
+          echo "IPA non signé créé :"
+          ls -lh build/HabitFlow-unsigned.ipa
+          unzip -l build/HabitFlow-unsigned.ipa | head -20
+
+    artifacts:
+      - build/HabitFlow-unsigned.ipa
+      - build/HabitFlowTests.xcresult
