@@ -43,7 +43,7 @@ struct WorkoutWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            Color(.systemBackground)
+            WidgetPalette.surface
         }
     }
 

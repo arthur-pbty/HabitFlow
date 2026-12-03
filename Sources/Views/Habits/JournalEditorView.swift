@@ -34,24 +34,25 @@ struct JournalEditorView: View {
                                         .scaleEffect(mood == option ? 1.15 : 1)
                                         .opacity(mood == nil || mood == option ? 1 : 0.4)
                                     Text(option.title)
-                                        .font(.caption2)
+                                        .font(.hfFootnote)
                                         .foregroundStyle(mood == option ? .primary : .secondary)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.7)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
+                                .frame(minHeight: Design.minTapSize)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
                                         .fill(mood == option ? Color(hex: habit.colorHex).opacity(0.15) : .clear)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                             .accessibilityLabel(option.title)
                             .accessibilityAddTraits(mood == option ? .isSelected : [])
                         }
                     }
-                    .animation(.snappy(duration: 0.2), value: mood)
+                    .motion(Motion.quick, value: mood)
                 } header: {
                     Text("Humeur")
                 }
@@ -72,14 +73,13 @@ struct JournalEditorView: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
-                            .font(.footnote)
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.warning)
+                            .font(.hfSupporting)
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Design.background)
+            .themedList()
             .navigationTitle(AppFormatters.relativeDay(day, calendar: .habitFlow, now: .now))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

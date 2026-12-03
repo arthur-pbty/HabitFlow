@@ -26,8 +26,7 @@ struct TemplatePickerView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Design.background)
+            .themedList()
             .navigationTitle("Modèles")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -78,9 +77,9 @@ private struct TemplateRow: View {
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
-                    .font(.body.weight(.medium))
+                    .font(.hfRowTitle)
                 Text(summary)
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

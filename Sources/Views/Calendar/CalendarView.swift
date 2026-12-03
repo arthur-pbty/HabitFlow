@@ -90,8 +90,8 @@ struct CalendarView: View {
                 selectedDaySection(summaryMap: summaryMap)
             }
             .padding(.horizontal, Design.horizontalPadding)
-            .padding(.top, 6)
-            .padding(.bottom, 32)
+            .padding(.top, Spacing.xxs)
+            .padding(.bottom, Spacing.xxl)
         }
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Calendrier")
@@ -101,7 +101,7 @@ struct CalendarView: View {
                 Button("Aujourd'hui") {
                     model.goToToday()
                 }
-                .font(.subheadline)
+                .font(.hfSupporting)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -119,13 +119,13 @@ struct CalendarView: View {
     // MARK: - Calendrier
 
     private func calendarCard(summaryMap: [Date: CalendarDaySummary]) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Spacing.s) {
             HStack {
                 Button {
                     model.moveMonth(by: -1)
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -134,7 +134,7 @@ struct CalendarView: View {
                 Spacer()
 
                 Text(model.monthTitle)
-                    .font(.headline)
+                    .font(.hfCardTitle)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
@@ -144,7 +144,7 @@ struct CalendarView: View {
                     model.moveMonth(by: 1)
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -154,7 +154,7 @@ struct CalendarView: View {
             HStack(spacing: 4) {
                 ForEach(Array(model.weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
-                        .font(.caption2.weight(.semibold))
+                        .font(.hfFootnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
@@ -194,33 +194,33 @@ struct CalendarView: View {
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
                     .fill(fill)
             )
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.85), lineWidth: 2)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .opacity(day.isInDisplayedMonth ? 1 : 0.45)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
+            .opacity(day.isInDisplayedMonth ? 1 : 0.4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(accessibilityLabel(for: day, summary: summary))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func fillColor(for day: CalendarDay, summary: CalendarDaySummary) -> Color {
-        if day.isFuture { return Color.primary.opacity(0.025) }
+        if day.isFuture { return .clear }
         if summary.isComplete { return .accentColor }
         if summary.isPartial { return Color.accentColor.opacity(0.22) }
-        if summary.expected > 0 { return Color.primary.opacity(0.06) }
-        return Color.primary.opacity(0.025)
+        if summary.expected > 0 { return Palette.sunken }
+        return .clear
     }
 
     private func textColor(for day: CalendarDay, summary: CalendarDaySummary) -> Color {
-        if summary.isComplete { return .white }
+        if summary.isComplete { return Palette.onAccent }
         if day.isFuture { return .secondary.opacity(0.55) }
         return .primary
     }
@@ -239,12 +239,13 @@ struct CalendarView: View {
     private func selectedDaySection(summaryMap: [Date: CalendarDaySummary]) -> some View {
         let summary = summaryMap[calendar.startOfDay(for: model.selectedDate)] ?? CalendarDaySummary()
 
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Design.headerSpacing) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(AppFormatters.relativeDay(model.selectedDate, calendar: calendar, now: model.now))
-                    .font(.title3.weight(.semibold))
+                    .font(.hfSectionTitle)
+                    .accessibilityAddTraits(.isHeader)
                 Text(AppFormatters.fullDate(model.selectedDate))
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -270,30 +271,32 @@ struct CalendarView: View {
                     ForEach(Array(selectedHabits.enumerated()), id: \.element.id) { index, habit in
                         calendarHabitRow(habit)
                         if index < selectedHabits.count - 1 {
-                            Divider()
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 0.5)
                                 .padding(.leading, 52)
                         }
                     }
                 }
-                .cardBackground(padding: 12)
+                .cardBackground(padding: Spacing.s)
             }
         }
     }
 
     private func daySummaryCard(summary: CalendarDaySummary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             HStack {
                 Text(
                     summary.expected > 0
                         ? "\(summary.completed) sur \(summary.expected) validée\(summary.completed > 1 ? "s" : "")"
                         : "\(summary.completed) validation\(summary.completed > 1 ? "s" : "")"
                 )
-                .font(.subheadline.weight(.medium))
+                .font(.hfSupporting.weight(.medium))
                 .monospacedDigit()
                 Spacer()
                 if summary.expected > 0 {
                     Text(AppFormatters.percentage(summary.fraction))
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
@@ -303,7 +306,7 @@ struct CalendarView: View {
                 ProgressBar(progress: summary.fraction)
             }
         }
-        .cardBackground(padding: 14)
+        .cardBackground()
         .accessibilityElement(children: .combine)
     }
 
@@ -311,7 +314,7 @@ struct CalendarView: View {
         let completed = habit.isCompleted(on: model.selectedDate, calendar: calendar)
         let future = model.isFuture(model.selectedDate)
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: Spacing.s) {
             HabitIcon(
                 symbolName: habit.symbolName,
                 letter: habit.displayLetter,
@@ -321,7 +324,7 @@ struct CalendarView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(habit.name)
-                    .font(.body.weight(.medium))
+                    .font(.hfRowTitle)
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(habit.scheduleDescription)
@@ -340,7 +343,7 @@ struct CalendarView: View {
                         Text(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds))
                     }
                 }
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
@@ -351,16 +354,17 @@ struct CalendarView: View {
                 toggle(habit)
             } label: {
                 Image(systemName: completed ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 26))
-                    .foregroundStyle(completed ? Color(hex: habit.colorHex) : Color.secondary.opacity(0.55))
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 28))
+                    .foregroundStyle(completed ? AnyShapeStyle(Color(hex: habit.colorHex)) : AnyShapeStyle(.tertiary))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Design.minTapSize, height: Design.minTapSize)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .disabled(future)
             .accessibilityLabel(completed ? "Annuler la validation de \(habit.name)" : "Valider \(habit.name)")
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, Spacing.xxs)
     }
 
     private func toggle(_ habit: Habit) {

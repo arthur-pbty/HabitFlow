@@ -64,6 +64,29 @@ ne dépend d'aucun service externe.
 
 ## Fonctionnalités
 
+### Nouveautés 2.0.0
+
+- **Nouvelle interface** « papier et sauge » sur tous les écrans, widgets
+  compris : fond chaud, cartes cernées d'un filet, une seule couleur
+  d'accent, chiffres en SF Pro Rounded.
+- **Aujourd'hui** s'ouvre sur une carte « 3 sur 5 » avec la phrase du jour,
+  la série et un anneau ; les habitudes faites passent au second plan.
+- **Design system centralisé** (`Sources/DesignSystem/`) : couleurs, typo,
+  espacements, rayons, boutons, cartes, messages, états vides. Détails et
+  contrastes dans [docs/DESIGN.md](docs/DESIGN.md).
+- Texte toujours lisible sur la couleur d'une habitude ; zones tactiles de
+  44 points ; « Réduire les animations » respecté ; Liquid Glass sur iOS 26
+  pour les éléments flottants.
+
+### Nouveautés 1.9.0
+
+- **Créneau horaire** : une habitude peut n'être validable qu'avant, après
+  ou entre deux heures (« avant 8:00 »).
+- **Widget « Une habitude »** : série, 7 derniers jours et bouton de
+  validation pour l'habitude choisie.
+- **Mois par mois** dans Progrès : réussite du mois comparée au précédent,
+  habitude par habitude.
+
 ### Nouveautés 1.8.0
 
 - **Programmes tout prêts** (remise en forme, abdos, haut/bas du corps,
@@ -294,6 +317,7 @@ ne dépend d'aucun service externe.
 
 ### Interface
 
+- Design system décrit dans [docs/DESIGN.md](docs/DESIGN.md).
 - Mode clair et mode sombre automatiques.
 - Dynamic Type respecté, y compris sur iPhone 12 mini.
 - Zones tactiles d'au moins 44 points.
@@ -331,9 +355,11 @@ habitrack/
 │   ├── HabitFlowWidgetBundle.swift
 │   ├── HabitTimerLiveActivity.swift
 │   ├── Info.plist
+│   ├── SingleHabitWidget.swift
 │   ├── StreakWidget.swift
 │   ├── TodayWidget.swift
 │   ├── WeekWidget.swift
+│   ├── WidgetPalette.swift
 │   ├── WorkoutLiveActivity.swift
 │   └── WorkoutWidget.swift
 ├── Sources/
@@ -347,9 +373,13 @@ habitrack/
 │   │   ├── RootView.swift
 │   │   └── WidgetActionPerformer.swift
 │   ├── Components/
-│   │   ├── CommonViews.swift
 │   │   ├── HabitControls.swift
 │   │   └── HabitRow.swift
+│   ├── DesignSystem/
+│   │   ├── Colors.swift
+│   │   ├── Components.swift
+│   │   ├── Haptics.swift
+│   │   └── Tokens.swift
 │   ├── Domain/
 │   │   ├── Achievements.swift
 │   │   ├── AppCalendar.swift
@@ -390,9 +420,7 @@ habitrack/
 │   │   └── WidgetUpdater.swift
 │   ├── Utilities/
 │   │   ├── AppFormatters.swift
-│   │   ├── AppInfo.swift
-│   │   ├── DesignSystem.swift
-│   │   └── Haptics.swift
+│   │   └── AppInfo.swift
 │   └── Views/
 │       ├── Calendar/
 │       │   ├── CalendarView.swift

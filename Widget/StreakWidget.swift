@@ -64,7 +64,7 @@ struct StreakWidgetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Image(systemName: "flame.fill")
                         .font(.title2)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(WidgetPalette.ember)
                     Spacer(minLength: 0)
                     Text("\(streak)")
                         .font(.system(size: 52, weight: .bold, design: .rounded))
@@ -80,7 +80,7 @@ struct StreakWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            Color(.systemBackground)
+            WidgetPalette.surface
         }
     }
 }

@@ -19,13 +19,19 @@ struct AchievementsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(unlockedCount) sur \(progress.count) badges")
-                        .font(.title2.weight(.bold))
-                    ProgressView(value: Double(unlockedCount), total: Double(max(progress.count, 1)))
-                        .tint(.yellow)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
+                        Text("\(unlockedCount)")
+                            .font(.hfDisplay)
+                            .contentTransition(.numericText())
+                        Text("sur \(progress.count) badges")
+                            .font(.hfMetricSmall)
+                            .foregroundStyle(.secondary)
+                    }
+                    .monospacedDigit()
+                    ProgressBar(progress: Double(unlockedCount) / Double(max(progress.count, 1)), tint: Palette.gold)
                     Text("Les badges sont calculés à partir de votre historique réel.")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
                 .cardBackground()
@@ -33,14 +39,14 @@ struct AchievementsView: View {
                 ForEach(AchievementKind.allCases, id: \.self) { kind in
                     let items = progress.filter { $0.achievement.kind == kind }
                     if !items.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Design.headerSpacing) {
                             SectionHeader(title: kind.title)
                             LazyVGrid(
                                 columns: [
-                                    GridItem(.flexible(), spacing: 12),
-                                    GridItem(.flexible(), spacing: 12)
+                                    GridItem(.flexible(), spacing: Spacing.s),
+                                    GridItem(.flexible(), spacing: Spacing.s)
                                 ],
-                                spacing: 12
+                                spacing: Spacing.s
                             ) {
                                 ForEach(items) { item in
                                     AchievementTile(progress: item)
@@ -51,8 +57,8 @@ struct AchievementsView: View {
                 }
             }
             .padding(.horizontal, Design.horizontalPadding)
-            .padding(.top, 6)
-            .padding(.bottom, 32)
+            .padding(.top, Spacing.xxs)
+            .padding(.bottom, Spacing.xxl)
         }
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Badges")
@@ -64,39 +70,35 @@ struct AchievementTile: View {
     let progress: AchievementProgress
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Image(systemName: progress.achievement.symbolName)
                 .font(.title2)
-                .foregroundStyle(progress.isUnlocked ? Color.yellow : Color.secondary.opacity(0.5))
+                .foregroundStyle(progress.isUnlocked ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(.tertiary))
                 .frame(width: 44, height: 44)
-                .background(
-                    Circle().fill(
-                        progress.isUnlocked ? Color.yellow.opacity(0.18) : Color.primary.opacity(0.05)
-                    )
-                )
+                .background(progress.isUnlocked ? AnyShapeStyle(Palette.gold.opacity(0.16)) : AnyShapeStyle(Palette.sunken), in: Circle())
+                .accessibilityHidden(true)
 
             Text(progress.achievement.title)
-                .font(.subheadline.weight(.semibold))
+                .font(.hfLabel)
                 .foregroundStyle(progress.isUnlocked ? .primary : .secondary)
                 .lineLimit(1)
 
             Text(progress.achievement.detail)
-                .font(.caption2)
+                .font(.hfFootnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !progress.isUnlocked {
-                ProgressView(value: progress.fraction)
-                    .tint(.yellow)
+                ProgressBar(progress: progress.fraction, tint: Palette.gold, height: 6)
                 Text("\(min(progress.value, progress.achievement.threshold))/\(progress.achievement.threshold)")
-                    .font(.caption2)
+                    .font(.hfFootnote)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardBackground(padding: 14)
+        .cardBackground()
         .accessibilityElement(children: .combine)
         .accessibilityValue(progress.isUnlocked ? "Débloqué" : "Non débloqué")
     }
@@ -111,25 +113,25 @@ struct AchievementUnlockedView: View {
     @State private var appeared = false
 
     var body: some View {
-        VStack(spacing: 18) {
-            Spacer(minLength: 12)
+        VStack(spacing: Spacing.l) {
+            Spacer(minLength: Spacing.s)
 
             ZStack {
                 Circle()
-                    .fill(Color.yellow.opacity(0.18))
+                    .fill(Palette.gold.opacity(0.16))
                     .frame(width: 150, height: 150)
                     .scaleEffect(appeared ? 1 : 0.4)
                 Image(systemName: achievement.symbolName)
                     .font(.system(size: 64, weight: .semibold))
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(Palette.gold)
                     .symbolEffect(.bounce, value: appeared)
                     .scaleEffect(appeared ? 1 : 0.2)
             }
-            .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
+            .motion(.spring(response: 0.5, dampingFraction: 0.7), value: appeared)
+            .accessibilityHidden(true)
 
-            Text("Nouveau badge !")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
+            Text("Nouveau badge")
+                .font(.hfOverline)
                 .foregroundStyle(.secondary)
 
             Text(achievement.title)
@@ -144,18 +146,12 @@ struct AchievementUnlockedView: View {
 
             Spacer(minLength: 12)
 
-            Button {
+            Button("Continuer") {
                 dismiss()
-            } label: {
-                Text("Continuer")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .buttonStyle(.primary)
+            .padding(.horizontal, Spacing.xl)
+            .padding(.bottom, Spacing.m)
         }
         .presentationDetents([.medium])
         .onAppear {

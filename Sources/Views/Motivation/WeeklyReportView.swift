@@ -43,8 +43,8 @@ struct WeeklyReportView: View {
                     }
                 }
                 .padding(.horizontal, Design.horizontalPadding)
-                .padding(.top, 6)
-                .padding(.bottom, 32)
+                .padding(.top, Spacing.xxs)
+                .padding(.bottom, Spacing.xxl)
             }
             .background(Design.background.ignoresSafeArea())
             .navigationTitle("Bilan de la semaine")
@@ -63,8 +63,7 @@ struct WeeklyReportView: View {
                 weekOffset -= 1
                 Haptics.selection()
             } label: {
-                Image(systemName: "chevron.left")
-                    .frame(width: 44, height: 44)
+                ToolbarIcon(systemName: "chevron.left")
             }
             .accessibilityLabel("Semaine précédente")
 
@@ -72,10 +71,10 @@ struct WeeklyReportView: View {
 
             VStack(spacing: 2) {
                 Text(weekOffset == 0 ? "Cette semaine" : (weekOffset == -1 ? "Semaine dernière" : "Il y a \(-weekOffset) semaines"))
-                    .font(.headline)
+                    .font(.hfCardTitle)
                 if let report {
                     Text("\(AppFormatters.shortDate(report.weekStart)) – \(AppFormatters.shortDate(report.weekEnd))")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -86,8 +85,7 @@ struct WeeklyReportView: View {
                 weekOffset += 1
                 Haptics.selection()
             } label: {
-                Image(systemName: "chevron.right")
-                    .frame(width: 44, height: 44)
+                ToolbarIcon(systemName: "chevron.right")
             }
             .disabled(weekOffset >= 0)
             .accessibilityLabel("Semaine suivante")
@@ -95,14 +93,14 @@ struct WeeklyReportView: View {
     }
 
     private func summaryCard(_ report: WeeklyReport) -> some View {
-        HStack(spacing: 18) {
-            ProgressRing(progress: report.current.fraction)
+        HStack(spacing: Spacing.l) {
+            ProgressRing(progress: report.current.fraction, caption: "réussite")
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Spacing.xs - 2) {
                 Text("\(report.current.percentage) % de réussite")
-                    .font(.title3.weight(.bold))
+                    .font(.hfMetricSmall)
                 Text("\(report.current.completed) validations sur \(report.current.expected) prévues")
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
 
                 if let trend = report.trendPoints {
@@ -114,8 +112,8 @@ struct WeeklyReportView: View {
                             ? "arrow.up.right"
                             : (trend < 0 ? "arrow.down.right" : "equal")
                     )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(trend > 0 ? Color.green : (trend < 0 ? Color.orange : Color.secondary))
+                    .font(.hfCaption.weight(.semibold))
+                    .foregroundStyle(trend > 0 ? Palette.success : (trend < 0 ? Palette.warning : Color.secondary))
                 }
             }
             Spacer(minLength: 0)
@@ -125,15 +123,15 @@ struct WeeklyReportView: View {
 
     private func highlights(_ report: WeeklyReport) -> some View {
         LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-            spacing: 12
+            columns: [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible(), spacing: Spacing.s)],
+            spacing: Spacing.s
         ) {
             StatCard(
                 symbol: "sun.max.fill",
                 title: "Journées parfaites",
                 value: "\(report.perfectDays)",
                 detail: "toutes habitudes faites",
-                tint: .yellow
+                tint: Palette.gold
             )
             StatCard(
                 symbol: "calendar",
@@ -148,7 +146,7 @@ struct WeeklyReportView: View {
                     title: "Point fort",
                     value: AppFormatters.percentage(best.rate),
                     detail: best.name,
-                    tint: .green
+                    tint: Palette.success
                 )
             }
             if let weak = report.habitToImprove {
@@ -157,30 +155,29 @@ struct WeeklyReportView: View {
                     title: "À renforcer",
                     value: AppFormatters.percentage(weak.rate),
                     detail: weak.name,
-                    tint: .orange
+                    tint: Palette.warning
                 )
             }
         }
     }
 
     private func habitLines(_ report: WeeklyReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Design.headerSpacing) {
             SectionHeader(title: "Par habitude")
-            VStack(spacing: 12) {
+            VStack(spacing: Spacing.s) {
                 ForEach(report.habits.filter { $0.expected > 0 || $0.completed > 0 }) { line in
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: Spacing.xs - 2) {
                         HStack {
                             Text(line.name)
-                                .font(.subheadline.weight(.medium))
+                                .font(.hfSupporting.weight(.medium))
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             Text("\(line.completed)/\(line.expected)")
-                                .font(.caption.weight(.semibold))
+                                .font(.hfCaption.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
-                        ProgressView(value: line.rate)
-                            .tint(color(for: line))
+                        ProgressBar(progress: line.rate, tint: color(for: line), height: 6)
                     }
                 }
             }

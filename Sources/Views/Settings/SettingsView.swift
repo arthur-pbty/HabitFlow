@@ -37,8 +37,7 @@ struct SettingsView: View {
             dataSection
             aboutSection
         }
-        .scrollContentBackground(.hidden)
-        .background(Design.background)
+        .themedList()
         .navigationTitle("Réglages")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -178,9 +177,9 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
 
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.xxs) {
                 Text("Couleur")
-                Spacer(minLength: 8)
+                Spacer(minLength: Spacing.xs)
                 ForEach(AccentTheme.allCases) { accent in
                     Button {
                         preferences.accent = accent
@@ -193,11 +192,13 @@ struct SettingsView: View {
                                 if preferences.accent == accent {
                                     Image(systemName: "checkmark")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(Palette.onAccent)
                                 }
                             }
+                            .frame(width: 36, height: Design.minTapSize)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .accessibilityLabel(accent.title)
                     .accessibilityAddTraits(preferences.accent == accent ? .isSelected : [])
                 }
@@ -217,10 +218,15 @@ struct SettingsView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                                         .overlay {
                                             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                                .stroke(currentIcon == choice ? Color.accentColor : .clear, lineWidth: 3)
+                                                .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                        }
+                                        .padding(3)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .strokeBorder(currentIcon == choice ? Color.accentColor : .clear, lineWidth: 2.5)
                                         }
                                     Text(choice.title)
-                                        .font(.caption2)
+                                        .font(.hfFootnote)
                                         .foregroundStyle(currentIcon == choice ? .primary : .secondary)
                                 }
                             }
@@ -284,6 +290,7 @@ struct SettingsView: View {
                             )
                             .datePickerStyle(.graphical)
                         }
+                        .themedList()
                         .navigationTitle("Vacances")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -338,9 +345,10 @@ struct SettingsView: View {
         Section {
             HStack {
                 Label("Notifications", systemImage: "bell")
+                    .labelStyle(.settings(Palette.danger))
                 Spacer()
                 Text(statusTitle)
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(statusColor)
             }
 
@@ -376,8 +384,8 @@ struct SettingsView: View {
 
     private var statusColor: Color {
         switch notificationStatus {
-        case .authorized, .provisional, .ephemeral: .green
-        case .denied: .red
+        case .authorized, .provisional, .ephemeral: Palette.success
+        case .denied: Palette.danger
         case .notDetermined: .secondary
         @unknown default: .secondary
         }
@@ -413,12 +421,13 @@ struct SettingsView: View {
             Stepper(value: freezesBinding, in: 0...StreakFreezePolicy.maxPerMonth) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Jokers de série", systemImage: "snowflake")
+                        .labelStyle(.settings(Palette.info))
                     Text(
                         preferences.freezesPerMonth == 0
                             ? "Désactivés"
                             : "\(preferences.freezesPerMonth) par mois et par habitude"
                     )
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
                 }
             }
@@ -426,8 +435,9 @@ struct SettingsView: View {
             Toggle(isOn: weeklyReportBinding) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Bilan hebdomadaire", systemImage: "doc.text.magnifyingglass")
+                        .labelStyle(.settings(Color.accentColor))
                     Text("Chaque dimanche à 19 h")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -435,8 +445,9 @@ struct SettingsView: View {
             Toggle(isOn: streakAlertBinding) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Série en danger", systemImage: "flame")
+                        .labelStyle(.settings(Palette.ember))
                     Text("À 20 h 30, seulement si une série de 3 jours ou plus risque de casser")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -511,12 +522,12 @@ struct SettingsView: View {
                         lastAutoBackup.map { "Dernière : \(AppFormatters.shortDate($0))" }
                             ?? "Chaque semaine, dans Fichiers"
                     )
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
                     if autoBackupEnabled, let autoBackupFailure {
-                        Text("Échec : \(autoBackupFailure)")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        Label("Échec : \(autoBackupFailure)", systemImage: "exclamationmark.triangle.fill")
+                            .font(.hfCaption)
+                            .foregroundStyle(Palette.warning)
                     }
                 }
             }
@@ -619,12 +630,14 @@ struct SettingsView: View {
                 exportBackup()
             } label: {
                 Label("Exporter une sauvegarde", systemImage: "square.and.arrow.up")
+                    .labelStyle(.settings(Palette.info))
             }
 
             Button {
                 isImporting = true
             } label: {
                 Label("Restaurer une sauvegarde", systemImage: "square.and.arrow.down")
+                    .labelStyle(.settings(Palette.success))
             }
 
             Button("Réinitialiser les habitudes", role: .destructive) {
@@ -746,20 +759,21 @@ struct SettingsView: View {
     private var aboutSection: some View {
         Section {
             HStack(spacing: 12) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 38, height: 38)
-                    .background(
-                        Color.accentColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
+                Image("AppIconPreview")
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("HabitFlow")
-                        .font(.headline)
+                        .font(.hfCardTitle)
                     Text("Suivi d'habitudes, hors ligne")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
             }

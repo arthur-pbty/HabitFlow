@@ -10,27 +10,32 @@ struct HabitRow: View {
     private var tint: Color { Color(hex: habit.colorHex) }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.s) {
             HabitIcon(
                 symbolName: habit.symbolName,
                 letter: habit.displayLetter,
-                color: tint
+                color: tint,
+                size: 40
             )
+            .opacity(isCompleted ? 0.6 : 1)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
+                // Une habitude faite passe au second plan : l'œil va vers
+                // ce qui reste à faire.
                 Text(habit.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
+                    .font(.hfRowTitle)
+                    .foregroundStyle(isCompleted ? .secondary : .primary)
+                    .lineLimit(2)
 
                 if showsSchedule, let subtitle = detailLine {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.xs)
 
             Button(action: onToggle) {
                 Group {
@@ -38,51 +43,51 @@ struct HabitRow: View {
                         let exceeded = habit.isLimitExceeded(on: now)
                         ZStack {
                             Circle()
-                                .stroke(Color.secondary.opacity(0.3), lineWidth: 2.5)
+                                .stroke(Palette.sunken, lineWidth: 3)
                             Circle()
                                 .trim(from: 0, to: min(1, quantityFraction))
-                                .stroke(exceeded ? Color.orange : tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .stroke(exceeded ? Palette.warning : tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Image(systemName: exceeded ? "exclamationmark" : "plus")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(exceeded ? Color.orange : tint)
+                                .foregroundStyle(exceeded ? Palette.warning : tint)
                         }
-                        .frame(width: 25, height: 25)
-                        .animation(.snappy(duration: 0.25), value: quantityFraction)
+                        .frame(width: 28, height: 28)
+                        .motion(Motion.progress, value: quantityFraction)
                     } else if habit.completionMode == .quantity || habit.completionMode == .workout, !isCompleted {
                         ZStack {
                             Circle()
-                                .stroke(Color.secondary.opacity(0.3), lineWidth: 2.5)
+                                .stroke(Palette.sunken, lineWidth: 3)
                             Circle()
                                 .trim(from: 0, to: quantityFraction)
-                                .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Image(systemName: habit.completionMode == .workout ? "play.fill" : "plus")
                                 .font(.system(size: habit.completionMode == .workout ? 10 : 12, weight: .bold))
                                 .foregroundStyle(tint)
                         }
-                        .frame(width: 25, height: 25)
-                        .animation(.snappy(duration: 0.25), value: quantityFraction)
+                        .frame(width: 28, height: 28)
+                        .motion(Motion.progress, value: quantityFraction)
                     } else {
                         Image(
                             systemName: habit.completionMode == .quit
                                 ? (isCompleted ? "checkmark.shield.fill" : "shield")
                                 : (isCompleted ? "checkmark.circle.fill" : "circle")
                         )
-                        .font(.system(size: 27, weight: .regular))
-                        .foregroundStyle(isCompleted ? tint : Color.secondary.opacity(0.55))
+                        .font(.system(size: 28, weight: .regular))
+                        .foregroundStyle(isCompleted ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: isCompleted)
                     }
                 }
-                .frame(width: 44, height: 44)
+                .frame(width: Design.minTapSize, height: Design.minTapSize)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(accessibilityAction)
             .accessibilityAddTraits(isCompleted ? .isSelected : [])
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Spacing.xxs)
         .accessibilityElement(children: .contain)
     }
 

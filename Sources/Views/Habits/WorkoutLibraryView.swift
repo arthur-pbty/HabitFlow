@@ -18,25 +18,21 @@ struct WorkoutLibraryView: View {
                         HStack(spacing: 14) {
                             Image(systemName: program.symbolName)
                                 .font(.title3)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.tint)
                                 .frame(width: 32)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
                                     Text(program.name)
-                                        .font(.headline)
+                                        .font(.hfCardTitle)
                                         .foregroundStyle(.primary)
-                                    Text(program.level.rawValue)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color(.tertiarySystemFill), in: Capsule())
+                                    Pill(text: program.level.rawValue)
                                 }
                                 Text(program.summary)
-                                    .font(.subheadline)
+                                    .font(.hfSupporting)
                                     .foregroundStyle(.secondary)
                                 Text(WorkoutPlan.summary(for: program.exercises))
-                                    .font(.caption)
+                                    .font(.hfCaption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
                             }
@@ -45,6 +41,7 @@ struct WorkoutLibraryView: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle("Programmes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -78,7 +75,7 @@ private struct WorkoutProgramDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(exercise.displayName)
-                                .font(.headline)
+                                .font(.hfCardTitle)
                             Spacer()
                             Text(exercise.compactLabel)
                                 .monospacedDigit()
@@ -86,7 +83,7 @@ private struct WorkoutProgramDetailView: View {
                         }
                         if let tip = WorkoutLibrary.tip(for: exercise.name) {
                             Text(tip)
-                                .font(.subheadline)
+                                .font(.hfSupporting)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -94,18 +91,13 @@ private struct WorkoutProgramDetailView: View {
                 }
             }
         }
+        .themedList()
         .navigationTitle(program.name)
         .safeAreaInset(edge: .bottom) {
-            Button(action: onUse) {
-                Text("Utiliser ce programme")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
+            Button("Utiliser ce programme", action: onUse)
+                .buttonStyle(.primary)
+                .padding(.horizontal, Spacing.l)
+                .padding(.bottom, Spacing.xs)
         }
     }
 }

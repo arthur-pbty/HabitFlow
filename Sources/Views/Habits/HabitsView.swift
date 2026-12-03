@@ -38,12 +38,12 @@ struct HabitsView: View {
                         }
                         .onMove(perform: moveActive)
                     } header: {
-                        Text("Actives")
+                        Text("Actives · \(activeHabits.count)")
                     }
                 }
 
                 if !pausedHabits.isEmpty {
-                    Section("En pause") {
+                    Section("En pause · \(pausedHabits.count)") {
                         ForEach(pausedHabits) { habit in
                             habitLink(habit)
                         }
@@ -54,14 +54,15 @@ struct HabitsView: View {
                     Button {
                         activeSheet = .create
                     } label: {
-                        Label("Nouvelle habitude", systemImage: "plus")
+                        Label("Nouvelle habitude", systemImage: "plus.circle.fill")
+                            .font(.hfRowTitle)
                     }
+                    .themedRow()
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Design.background)
+        .themedList()
         .navigationTitle("Habitudes")
         .toolbar {
             if activeHabits.count > 1 {
@@ -73,10 +74,7 @@ struct HabitsView: View {
                 Button {
                     activeSheet = .create
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "plus")
                 }
                 .accessibilityLabel("Nouvelle habitude")
             }
@@ -115,13 +113,14 @@ struct HabitsView: View {
         } label: {
             HabitListRow(habit: habit, now: .now)
         }
+        .themedRow()
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button {
                 togglePause(habit)
             } label: {
                 Label(habit.isPaused ? "Réactiver" : "Pause", systemImage: habit.isPaused ? "play.fill" : "pause.fill")
             }
-            .tint(habit.isPaused ? .green : .orange)
+            .tint(habit.isPaused ? Palette.success : Palette.warning)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -211,24 +210,31 @@ private struct HabitListRow: View {
     private var tint: Color { Color(hex: habit.colorHex) }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.s) {
             HabitIcon(
                 symbolName: habit.symbolName,
                 letter: habit.displayLetter,
-                color: tint
+                color: tint,
+                size: 40
             )
+            .saturation(habit.isPaused ? 0 : 1)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(habit.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
+                    .font(.hfRowTitle)
+                    .foregroundStyle(habit.isPaused ? .secondary : .primary)
+                    .lineLimit(2)
 
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xxs) {
                     Text(habit.scheduleDescription)
+                    if let window = habit.activeTimeWindow {
+                        Text("·")
+                        Text(window.label)
+                    }
                     if habit.completionMode == .timer {
                         Text("·")
                         Image(systemName: "stopwatch")
-                            .font(.caption2)
+                            .font(.hfFootnote)
                         Text(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds))
                     }
                     if habit.completionMode == .quantity {
@@ -237,8 +243,9 @@ private struct HabitListRow: View {
                             .lineLimit(1)
                         if habit.healthMetric != .none {
                             Image(systemName: "heart.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.pink)
+                                .font(.hfFootnote)
+                                .foregroundStyle(Palette.danger)
+                                .accessibilityLabel("Lié à Santé")
                         }
                     }
                     if habit.completionMode == .workout {
@@ -250,33 +257,22 @@ private struct HabitListRow: View {
                         }
                     }
                 }
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
-
+                .lineLimit(1)
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: Spacing.xs)
 
             if habit.isPaused {
-                Text("Pause")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.orange.opacity(0.12), in: Capsule())
+                Pill(text: "En pause", symbol: "pause.fill", tint: Palette.warning)
             } else if habit.frequency.usesPeriodTarget {
-                Text("\(habit.periodCompletionCount(containing: now))/\(habit.effectivePeriodTarget)")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                Pill(text: "\(habit.periodCompletionCount(containing: now))/\(habit.effectivePeriodTarget)")
             } else if habit.clampedDailyTarget > 1 {
-                Text("\(habit.completionCount(on: now))/\(habit.clampedDailyTarget)")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                Pill(text: "\(habit.completionCount(on: now))/\(habit.clampedDailyTarget)")
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Spacing.xxs)
     }
 }
 

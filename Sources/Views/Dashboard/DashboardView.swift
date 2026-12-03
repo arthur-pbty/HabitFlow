@@ -79,13 +79,13 @@ struct DashboardView: View {
                     }
                 } else {
                     let due = dueHabits
-                    summaryBar(due: due)
+                    summaryCard(due: due)
                     todaySection(due: due)
                 }
             }
             .padding(.horizontal, Design.horizontalPadding)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
+            .padding(.top, Spacing.xxs)
+            .padding(.bottom, Spacing.xxl)
         }
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Aujourd'hui")
@@ -95,9 +95,7 @@ struct DashboardView: View {
                 NavigationLink {
                     SettingsView()
                 } label: {
-                    Image(systemName: "gearshape")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "gearshape")
                 }
                 .accessibilityLabel("Réglages")
             }
@@ -105,10 +103,7 @@ struct DashboardView: View {
                 Button {
                     showingEditor = true
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "plus")
                 }
                 .accessibilityLabel("Nouvelle habitude")
             }
@@ -139,7 +134,7 @@ struct DashboardView: View {
             if let next = chainSuggestion {
                 chainBanner(next)
                     .padding(.horizontal, Design.horizontalPadding)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, Spacing.xs)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -161,53 +156,85 @@ struct DashboardView: View {
 
     // MARK: - Sous-vues
 
-    /// Une seule ligne : date, avancement du jour et série.
-    private func summaryBar(due dueHabits: [Habit]) -> some View {
+    /// Carte d'en-tête : où en est la journée. C'est l'information la plus
+    /// importante de l'écran, d'où le grand chiffre en police arrondie.
+    private func summaryCard(due dueHabits: [Habit]) -> some View {
         let completedCount = dueHabits.filter { $0.isCompleted(on: now) }.count
+        let remaining = dueHabits.count - completedCount
         let progress = dueHabits.isEmpty ? 0 : Double(completedCount) / Double(dueHabits.count)
-        let isDayComplete = !dueHabits.isEmpty && completedCount == dueHabits.count
+        let isDayComplete = !dueHabits.isEmpty && remaining == 0
         let streak = currentStreak
+        let status =
+            dueHabits.isEmpty
+            ? "Rien de prévu aujourd'hui"
+            : isDayComplete
+                ? "Journée accomplie"
+                : "Encore \(remaining) habitude\(remaining > 1 ? "s" : "") à faire"
 
-        return HStack(spacing: 14) {
-            ProgressRing(progress: progress, size: 40, lineWidth: 5)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(
-                    dueHabits.isEmpty
-                        ? "Repos aujourd'hui"
-                        : (isDayComplete ? "Tout est fait" : "\(completedCount) sur \(dueHabits.count)")
-                )
-                .font(.headline)
-                .monospacedDigit()
-                .contentTransition(.numericText())
+        return HStack(alignment: .center, spacing: Spacing.l) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(AppFormatters.fullDate(now))
-                    .font(.caption)
+                    .font(.hfOverline)
                     .foregroundStyle(.secondary)
+
+                if dueHabits.isEmpty {
+                    Text("Repos")
+                        .font(.hfDisplay)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
+                        Text("\(completedCount)")
+                            .font(.hfDisplay)
+                            .contentTransition(.numericText())
+                        Text("sur \(dueHabits.count)")
+                            .font(.hfMetricSmall)
+                            .foregroundStyle(.secondary)
+                    }
+                    .monospacedDigit()
+                }
+
+                HStack(spacing: Spacing.xs) {
+                    if isDayComplete {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                    Text(status)
+                        .font(.hfSupporting)
+                        .foregroundStyle(.secondary)
+                }
+
+                if streak > 0 {
+                    StreakPill(count: streak)
+                        .padding(.top, Spacing.xxs)
+                }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
 
-            if streak > 0 {
-                Label("\(streak)", systemImage: "flame.fill")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Série de \(streak) jours")
+            if !dueHabits.isEmpty {
+                ProgressRing(progress: progress, size: 84, lineWidth: 9, caption: nil)
             }
         }
-        .accessibilityElement(children: .combine)
+        .cardBackground(padding: Spacing.l)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            dueHabits.isEmpty
+                ? "\(AppFormatters.fullDate(now)). \(status)."
+                : "\(AppFormatters.fullDate(now)). \(completedCount) sur \(dueHabits.count) habitudes faites. \(status)."
+                    + (streak > 0 ? " Série de \(streak) jours." : "")
+        )
     }
 
     private func todaySection(due dueHabits: [Habit]) -> some View {
         let visibleDueHabits = visibleHabits(among: dueHabits)
         let groupsByMoment = visibleDueHabits.contains { $0.timeOfDay != .anytime }
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Spacing.m) {
             if dueHabits.isEmpty {
                 EmptyStateView(
                     symbol: "moon.stars",
                     title: "Journée de repos",
-                    message: "Rien de prévu aujourd'hui."
+                    message: "Aucune habitude n'est prévue aujourd'hui. Profitez-en pour souffler."
                 )
             } else {
                 if showsCategoryFilter {
@@ -216,17 +243,14 @@ struct DashboardView: View {
 
                 if visibleDueHabits.isEmpty {
                     Text("Aucune habitude de cette catégorie aujourd'hui.")
-                        .font(.subheadline)
+                        .font(.hfSupporting)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .cardBackground()
                 } else if groupsByMoment {
                     ForEach(momentGroups(of: visibleDueHabits)) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(group.moment.title, systemImage: group.moment.symbolName)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            GroupLabel(title: group.moment.title, symbol: group.moment.symbolName)
                             habitList(group.habits)
                         }
                     }
@@ -238,12 +262,9 @@ struct DashboardView: View {
                     showingEditor = true
                 } label: {
                     Label("Nouvelle habitude", systemImage: "plus")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .buttonStyle(.secondary)
+                .padding(.top, Spacing.xxs)
             }
         }
     }
@@ -262,12 +283,14 @@ struct DashboardView: View {
                 }
 
                 if index < list.count - 1 {
-                    Divider()
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: 0.5)
                         .padding(.leading, 56)
                 }
             }
         }
-        .cardBackground(padding: 12)
+        .cardBackground(padding: Spacing.s)
     }
 
     @ViewBuilder
@@ -302,12 +325,12 @@ struct DashboardView: View {
 
     private var categoryFilter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                filterChip(title: "Toutes", symbol: "square.grid.2x2", isSelected: selectedCategory == nil) {
+            HStack(spacing: Spacing.xs) {
+                FilterChip(title: "Toutes", isSelected: selectedCategory == nil) {
                     preferences.dashboardCategory = nil
                 }
                 ForEach(usedCategories) { category in
-                    filterChip(
+                    FilterChip(
                         title: category.title,
                         symbol: category.symbolName,
                         isSelected: selectedCategory == category
@@ -318,29 +341,7 @@ struct DashboardView: View {
             }
             .padding(.vertical, 2)
         }
-    }
-
-    private func filterChip(
-        title: String,
-        symbol: String,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            withAnimation(.snappy(duration: 0.2)) { action() }
-            Haptics.selection()
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(
-                    Capsule().fill(isSelected ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .scrollClipDisabled()
     }
 
     // MARK: - Actions
@@ -351,7 +352,7 @@ struct DashboardView: View {
         if !reached.isEmpty {
             Haptics.success()
         }
-        withAnimation(.snappy(duration: 0.25)) {
+        Motion.animate(Motion.quick) {
             now = .now
         }
     }
@@ -360,7 +361,7 @@ struct DashboardView: View {
         do {
             try HabitService(context: context).setCompleted(true, for: habit, on: now)
             Haptics.success()
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             refreshNotifications(for: habit)
@@ -381,7 +382,7 @@ struct DashboardView: View {
             } else if habit.completionMode == .limit {
                 let within = try service.addLimitQuantity(habit.effectiveQuantityStep, for: habit, on: now)
                 if within { Haptics.impact(.light) } else { Haptics.warning() }
-                withAnimation(.snappy(duration: 0.25)) { now = .now }
+                Motion.animate(Motion.quick) { now = .now }
                 return
             } else if habit.completionMode == .workout, !habit.isTargetReached(on: now) {
                 AppRouter.shared.startWorkout(habit)
@@ -397,7 +398,7 @@ struct DashboardView: View {
             } else {
                 Haptics.impact(.light)
             }
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             refreshNotifications(for: habit)
@@ -412,7 +413,7 @@ struct DashboardView: View {
         do {
             try HabitService(context: context).recordRelapse(for: habit)
             Haptics.warning()
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
         } catch {
@@ -429,53 +430,49 @@ struct DashboardView: View {
             let next = dueHabits.first(where: { $0.id == nextID }),
             !next.isTargetReached(on: now)
         else { return }
-        withAnimation(.snappy(duration: 0.3)) {
+        Motion.animate {
             chainSuggestion = next
         }
         Task {
             try? await Task.sleep(for: .seconds(8))
             if chainSuggestion?.id == next.id {
-                withAnimation { chainSuggestion = nil }
+                Motion.animate { chainSuggestion = nil }
             }
         }
     }
 
+    /// Bandeau flottant : l'habitude suivante de l'enchaînement.
     private func chainBanner(_ next: Habit) -> some View {
-        HStack(spacing: 12) {
-            HabitIcon(symbolName: next.symbolName, letter: next.displayLetter, color: Color(hex: next.colorHex))
+        HStack(spacing: Spacing.s) {
+            HabitIcon(symbolName: next.symbolName, letter: next.displayLetter, color: Color(hex: next.colorHex), size: 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Ensuite")
-                    .font(.caption.weight(.semibold))
+                    .font(.hfOverline)
                     .foregroundStyle(.secondary)
                 Text(next.name)
-                    .font(.headline)
+                    .font(.hfCardTitle)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Button {
-                withAnimation { chainSuggestion = nil }
+            Spacer(minLength: Spacing.xs)
+            Button(next.completionMode == .workout ? "Commencer" : "Valider") {
+                Motion.animate { chainSuggestion = nil }
                 toggle(next)
-            } label: {
-                Text(next.completionMode == .workout ? "Commencer" : "Valider")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 40)
-                    .background(Color(hex: next.colorHex), in: Capsule())
             }
+            .buttonStyle(PrimaryButtonStyle.habit(next.colorHex, fullWidth: false, compact: true))
             Button {
-                withAnimation { chainSuggestion = nil }
+                Motion.animate { chainSuggestion = nil }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: Design.minTapSize, height: Design.minTapSize)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Ignorer")
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .padding(.leading, Spacing.s)
+        .padding(.vertical, Spacing.xs)
+        .floatingSurface()
     }
 
     private func refreshNotifications(for habit: Habit) {

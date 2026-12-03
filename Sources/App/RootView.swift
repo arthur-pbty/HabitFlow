@@ -42,7 +42,7 @@ struct RootView: View {
                 HabitsView()
             }
             .tabItem {
-                Label("Habitudes", systemImage: "list.bullet")
+                Label("Habitudes", systemImage: "square.grid.2x2")
             }
             .tag(AppTab.habits)
 
@@ -50,7 +50,7 @@ struct RootView: View {
                 StatisticsView()
             }
             .tabItem {
-                Label("Progrès", systemImage: "chart.bar.fill")
+                Label("Progrès", systemImage: "chart.bar")
             }
             .tag(AppTab.statistics)
 
@@ -152,19 +152,14 @@ struct RootView: View {
 /// vide et temporaire, rien n'est écrit ni synchronisé.
 private struct FallbackStoreBanner: View {
     var body: some View {
-        Label {
-            Text(
-                "Vos données n'ont pas pu être ouvertes. Rien de ce que vous faites maintenant ne sera conservé. Fermez complètement l'app puis rouvrez-la. Ne la supprimez pas : vos données d'origine sont toujours sur l'appareil."
-            )
-            .font(.footnote)
-            .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial)
-        .accessibilityElement(children: .combine)
+        InlineMessage(
+            kind: .warning,
+            title: "Vos données n'ont pas pu être ouvertes",
+            message:
+                "Rien de ce que vous faites maintenant ne sera conservé. Fermez complètement l'app puis rouvrez-la. Ne la supprimez pas : vos données d'origine sont toujours sur l'appareil."
+        )
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+        .padding(.horizontal, Design.horizontalPadding)
+        .padding(.bottom, Spacing.xs)
     }
 }

@@ -65,7 +65,7 @@ struct TodayWidgetView: View {
     /// Couleur d'accent de l'application, reprise sans dépendre du catalogue
     /// d'assets de la cible principale.
     private var accent: Color {
-        Color(red: 0.243, green: 0.612, blue: 0.478)
+        WidgetPalette.accent
     }
 
     var body: some View {
@@ -90,7 +90,7 @@ struct TodayWidgetView: View {
             {
                 AccessoryWidgetBackground()
             } else {
-                Color(.systemBackground)
+                WidgetPalette.surface
             }
         }
     }
@@ -196,7 +196,7 @@ struct TodayWidgetView: View {
     private var progressRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.primary.opacity(0.08), lineWidth: 6)
+                .stroke(WidgetPalette.sunken, lineWidth: 6)
             Circle()
                 .trim(from: 0, to: snapshot.fraction)
                 .stroke(

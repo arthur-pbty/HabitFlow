@@ -126,26 +126,19 @@ struct TimerFocusView: View {
     // MARK: - Décor
 
     private var background: some View {
+        // Fond d'encre, éclairé d'un seul halo de la couleur de l'habitude,
+        // qui s'intensifie doucement pendant la session.
         ZStack {
-            Color.black.ignoresSafeArea()
+            ShareCard.ink.ignoresSafeArea()
 
             RadialGradient(
-                colors: [
-                    tint.opacity(isRunning ? 0.45 : 0.22),
-                    Color.black.opacity(0.96)
-                ],
+                colors: [tint.opacity(isRunning ? 0.28 : 0.14), .clear],
                 center: .center,
-                startRadius: 20,
-                endRadius: 520
+                startRadius: 40,
+                endRadius: 420
             )
             .ignoresSafeArea()
-
-            LinearGradient(
-                colors: [tint.opacity(0.16), .clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            .motion(Motion.progress, value: isRunning)
         }
     }
 
@@ -160,10 +153,10 @@ struct TimerFocusView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(habit.name)
-                    .font(.headline)
+                    .font(.hfCardTitle)
                     .lineLimit(1)
                 Text(isComplete ? "Objectif atteint" : "Minuteur immersif")
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.white.opacity(0.6))
             }
 
@@ -174,14 +167,14 @@ struct TimerFocusView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.1), in: Circle())
+                    .frame(width: Design.minTapSize, height: Design.minTapSize)
+                    .floatingSurface(cornerRadius: Design.minTapSize / 2)
             }
             .accessibilityLabel("Fermer le minuteur")
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.horizontal, Spacing.l)
+        .padding(.top, Spacing.s)
     }
 
     // MARK: - Anneau
@@ -189,28 +182,17 @@ struct TimerFocusView: View {
     private var ring: some View {
         ZStack {
             Circle()
-                .stroke(.white.opacity(0.08), lineWidth: 18)
+                .stroke(.white.opacity(0.08), lineWidth: 16)
 
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(
-                    AngularGradient(
-                        colors: [tint.opacity(0.65), tint, .white.opacity(0.9)],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 18, lineCap: .round)
-                )
+                .stroke(tint, style: StrokeStyle(lineWidth: 16, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.45), value: progress)
-                .shadow(color: tint.opacity(0.55), radius: 18)
-
-            Circle()
-                .fill(.white.opacity(0.04))
-                .padding(30)
+                .motion(Motion.progress, value: progress)
 
             VStack(spacing: 8) {
                 Text(AppFormatters.clockDuration(seconds: remainingSeconds))
-                    .font(.system(size: 64, weight: .semibold, design: .rounded))
+                    .font(.hfHero)
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .minimumScaleFactor(0.6)
@@ -218,14 +200,14 @@ struct TimerFocusView: View {
                     .contentTransition(.numericText(countsDown: true))
 
                 Text("restant sur \(AppFormatters.compactDuration(seconds: goalSeconds))")
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.white.opacity(0.6))
 
                 if sessionSeconds > goalSeconds {
                     Text(
                         "Déjà \(AppFormatters.clockDuration(seconds: sessionSeconds - goalSeconds)) en plus"
                     )
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.white.opacity(0.45))
                 }
             }
@@ -244,22 +226,22 @@ struct TimerFocusView: View {
         VStack(spacing: 10) {
             if isComplete {
                 Label("Objectif atteint", systemImage: "checkmark.seal.fill")
-                    .font(.title3.weight(.semibold))
+                    .font(.hfSectionTitle)
                     .foregroundStyle(tint)
                     .transition(.scale.combined(with: .opacity))
             } else {
                 Label(statusLabel, systemImage: statusSymbol)
-                    .font(.headline)
+                    .font(.hfCardTitle)
                     .foregroundStyle(.white.opacity(0.85))
             }
 
             Text(progressLabel)
-                .font(.footnote)
+                .font(.hfCaption)
                 .foregroundStyle(.white.opacity(0.55))
                 .monospacedDigit()
         }
         .multilineTextAlignment(.center)
-        .animation(.snappy, value: isComplete)
+        .motion(Motion.standard, value: isComplete)
     }
 
     private var statusLabel: String {
@@ -275,8 +257,8 @@ struct TimerFocusView: View {
     // MARK: - Commandes
 
     private var controls: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 18) {
+        VStack(spacing: Spacing.m) {
+            HStack(spacing: Spacing.l) {
                 circleButton(symbol: "minus", label: "Retirer une minute") {
                     adjust(by: -60)
                 }
@@ -285,7 +267,7 @@ struct TimerFocusView: View {
                 Button(action: toggleTimer) {
                     ZStack {
                         Circle()
-                            .fill(isComplete ? tint.opacity(0.25) : .white)
+                            .fill(isComplete ? tint.opacity(0.25) : tint)
                             .frame(width: 88, height: 88)
                         Image(
                             systemName: isComplete
@@ -293,10 +275,12 @@ struct TimerFocusView: View {
                                 : (isRunning ? "pause.fill" : "play.fill")
                         )
                         .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(isComplete ? tint : .black)
-                        .offset(x: isRunning ? 0 : 2)
+                        .foregroundStyle(isComplete ? tint : Color.readable(onHex: habit.colorHex))
+                        .offset(x: isRunning || isComplete ? 0 : 2)
+                        .contentTransition(.symbolEffect(.replace))
                     }
                 }
+                .buttonStyle(.pressable)
                 .disabled(isComplete)
                 .accessibilityLabel(isRunning ? "Mettre en pause" : "Démarrer le minuteur")
 
@@ -306,26 +290,26 @@ struct TimerFocusView: View {
                 .disabled(isComplete)
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.s) {
                 Button {
                     dismiss()
                 } label: {
                     Label("Réduire", systemImage: "chevron.down")
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 46)
+                        .font(.hfLabel)
+                        .frame(maxWidth: .infinity, minHeight: Design.minTapSize + 2)
+                        .floatingSurface(cornerRadius: Radius.m)
                 }
-                .buttonStyle(.bordered)
-                .tint(.white)
+                .buttonStyle(.pressable)
 
                 Button {
                     focusOnHabit()
                 } label: {
                     Label("Détail", systemImage: "info.circle")
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 46)
+                        .font(.hfLabel)
+                        .frame(maxWidth: .infinity, minHeight: Design.minTapSize + 2)
+                        .floatingSurface(cornerRadius: Radius.m)
                 }
-                .buttonStyle(.bordered)
-                .tint(.white)
+                .buttonStyle(.pressable)
             }
             .foregroundStyle(.white)
 
@@ -334,7 +318,7 @@ struct TimerFocusView: View {
                     ? "La validation a été enregistrée. Vous pouvez réduire le minuteur et continuer votre journée."
                     : "L'écran reste allumé pendant la session. Le minuteur continue si vous réduisez cette vue."
             )
-            .font(.caption2)
+            .font(.hfFootnote)
             .foregroundStyle(.white.opacity(0.45))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -348,12 +332,12 @@ struct TimerFocusView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
+                .font(.hfSectionTitle)
                 .frame(width: 58, height: 58)
-                .background(.white.opacity(0.1), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.12), lineWidth: 1))
+                .floatingSurface(cornerRadius: 29)
                 .foregroundStyle(.white)
         }
+        .buttonStyle(.pressable)
         .accessibilityLabel(label)
     }
 
@@ -396,7 +380,7 @@ struct TimerFocusView: View {
                 try service.startTimer(for: habit, now: .now)
                 Haptics.impact(.medium)
             }
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             LiveActivityManager.shared.sync(for: habit)
@@ -410,7 +394,7 @@ struct TimerFocusView: View {
         do {
             try HabitService(context: context)
                 .adjustTimer(for: habit, by: seconds, on: now, now: .now)
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             Haptics.selection()

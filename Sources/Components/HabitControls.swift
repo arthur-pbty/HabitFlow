@@ -16,17 +16,14 @@ struct WeekdaySelector: View {
                     Haptics.selection()
                 } label: {
                     Text(day.letter)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
-                        .frame(width: 38, height: 38)
-                        .background(
-                            Circle()
-                                .fill(isSelected ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                        )
-                        .frame(maxWidth: .infinity)
+                        .font(.hfLabel)
+                        .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
+                        .frame(width: 40, height: 40)
+                        .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.sunken), in: Circle())
+                        .frame(maxWidth: .infinity, minHeight: Design.minTapSize)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel(day.name)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -66,16 +63,19 @@ struct ColorPalettePicker: View {
                                 .fill(Color(hex: color.hex))
                                 .frame(width: 32, height: 32)
                             if isSelected {
+                                Circle()
+                                    .strokeBorder(Color(hex: color.hex), lineWidth: 2.5)
+                                    .frame(width: 40, height: 40)
                                 Image(systemName: "checkmark")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.white)
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .frame(height: Design.minTapSize)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .accessibilityLabel(color.name)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
@@ -84,12 +84,12 @@ struct ColorPalettePicker: View {
             Divider()
 
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous)
                     .fill(Color(hex: selectedHex))
                     .frame(width: 30, height: 30)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Radius.xs + 2, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 1)
                     }
 
                 ColorPicker(
@@ -97,7 +97,7 @@ struct ColorPalettePicker: View {
                     selection: customColorBinding,
                     supportsOpacity: false
                 )
-                .font(.subheadline)
+                .font(.hfSupporting)
 
                 Spacer(minLength: 4)
 
@@ -159,7 +159,7 @@ struct SymbolPickerView: View {
                     }
                 }
             }
-            .background(Design.background)
+            .background(Design.background.ignoresSafeArea())
             .navigationTitle("Choisir une icône")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, prompt: "Rechercher une icône")
@@ -180,11 +180,11 @@ struct SymbolPickerView: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .regular))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
                 .frame(width: 52, height: 52)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(isSelected ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
+                    RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
+                        .fill(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.sunken))
                 )
         }
         .buttonStyle(.plain)

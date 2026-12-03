@@ -54,7 +54,18 @@ enum AccentTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    var color: Color { Color(hex: hex) }
+    /// Accent ajusté à chaque mode : plus profond en clair, plus lumineux en
+    /// sombre, pour garder un contraste d'au moins 4,5:1 avec le texte posé
+    /// dessus (`Palette.onAccent`) et avec les surfaces.
+    var color: Color {
+        switch self {
+        case .green: Color(light: 0x2E7D61, dark: 0x5CC59A)
+        case .blue: Color(light: 0x2F67D8, dark: 0x7AA5FF)
+        case .purple: Color(light: 0x7046D9, dark: 0xAE92FF)
+        case .orange: Color(light: 0xB35517, dark: 0xFF9A55)
+        case .pink: Color(light: 0xC23C76, dark: 0xFF85B5)
+        }
+    }
 }
 
 /// Icône alternative de l'application.

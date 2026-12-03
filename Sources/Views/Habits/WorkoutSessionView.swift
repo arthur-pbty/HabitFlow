@@ -73,7 +73,7 @@ struct WorkoutSessionView: View {
             // Une étape validée depuis l'écran verrouillé ou le widget.
             let stored = habit.isCompleted(on: day) ? steps.count : habit.workoutDone(on: day)
             if stored != done {
-                withAnimation(.snappy(duration: 0.3)) {
+                Motion.animate {
                     done = stored
                     isResting = false
                 }
@@ -113,33 +113,33 @@ struct WorkoutSessionView: View {
                         .font(.body.weight(.bold))
                         .foregroundStyle(Color.primary)
                         .frame(width: 40, height: 40)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                        .background(Palette.sunken, in: Circle())
+                        .frame(width: Design.minTapSize, height: Design.minTapSize)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Fermer la séance")
 
                 VStack(spacing: 1) {
                     Text(habit.name)
-                        .font(.headline)
+                        .font(.hfCardTitle)
                         .lineLimit(1)
                     if habit.workoutRoutines.count > 1, let routine {
                         Text(routine.displayName)
-                            .font(.caption)
+                            .font(.hfCaption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity)
 
                 Text("\(min(done, steps.count))/\(steps.count)")
-                    .font(.subheadline.weight(.bold))
+                    .font(.hfMetricSmall)
                     .monospacedDigit()
                     .foregroundStyle(Color.primary)
                     .frame(minWidth: 40, alignment: .trailing)
                     .accessibilityLabel("Étape \(min(done, steps.count)) sur \(steps.count)")
             }
 
-            ProgressView(value: Double(min(done, steps.count)), total: Double(max(steps.count, 1)))
-                .tint(tint)
-                .animation(.snappy, value: done)
+            ProgressBar(progress: Double(min(done, steps.count)) / Double(max(steps.count, 1)), tint: tint, height: 6)
         }
     }
 
@@ -149,17 +149,17 @@ struct WorkoutSessionView: View {
         VStack(spacing: 12) {
             if let phase = phaseLabel(step.exercise) {
                 Text(phase)
-                    .font(.subheadline.weight(.bold))
+                    .font(.hfLabel)
                     .foregroundStyle(Color.primary)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Spacing.s)
                     .padding(.vertical, 5)
-                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                    .background(Palette.sunken, in: Capsule())
             }
             if let setLabel = step.setLabel {
                 Text(setLabel)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
+                    .font(.hfLabel)
+                    .foregroundStyle(Color.readable(onHex: habit.colorHex))
+                    .padding(.horizontal, Spacing.s)
                     .padding(.vertical, 5)
                     .background(tint, in: Capsule())
             }
@@ -173,24 +173,24 @@ struct WorkoutSessionView: View {
 
             if let tip = WorkoutLibrary.tip(for: step.exercise.name) {
                 Button {
-                    withAnimation(.snappy) { showingTip.toggle() }
+                    Motion.animate { showingTip.toggle() }
                 } label: {
                     Label(showingTip ? "Masquer le conseil" : "Comment faire ?", systemImage: "info.circle")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .padding(.horizontal, Spacing.s)
+                        .frame(minHeight: 36)
+                        .background(Palette.sunken, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 if showingTip {
                     Text(tip)
-                        .font(.subheadline)
+                        .font(.hfSupporting)
                         .foregroundStyle(Color.primary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(Spacing.s)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
                 }
             }
 
@@ -204,7 +204,7 @@ struct WorkoutSessionView: View {
 
             if let nextStep {
                 Text("Ensuite : \(nextStep.exercise.displayName) · \(amountText(nextStep.exercise))")
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 8)
@@ -226,8 +226,8 @@ struct WorkoutSessionView: View {
 
                 Text("\(actualReps)")
                     .font(.system(size: 96, weight: .bold, design: .rounded))
+                    .foregroundStyle(tint)
                     .monospacedDigit()
-                    .foregroundStyle(Color.primary)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -243,7 +243,7 @@ struct WorkoutSessionView: View {
                 HStack(spacing: 10) {
                     quickAdjust(-5)
                     Text(record > 0 ? "répétitions au max · record : \(record)" : "répétitions au max")
-                        .font(.title3.weight(.medium))
+                        .font(.hfSupporting.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -251,7 +251,7 @@ struct WorkoutSessionView: View {
                 }
             } else {
                 Text(actualReps == target ? "répétitions" : "répétitions (prévu : \(target))")
-                    .font(.title3.weight(.medium))
+                    .font(.hfSupporting.weight(.medium))
                     .foregroundStyle(.secondary)
             }
         }
@@ -263,12 +263,15 @@ struct WorkoutSessionView: View {
             Haptics.selection()
         } label: {
             Text(delta > 0 ? "+\(delta)" : "\(delta)")
-                .font(.subheadline.weight(.bold))
+                .font(.hfLabel)
+                .monospacedDigit()
                 .foregroundStyle(Color.primary)
-                .frame(width: 48, height: 34)
-                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                .frame(width: 52, height: 36)
+                .background(Palette.sunken, in: Capsule())
+                .frame(minHeight: Design.minTapSize)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     /// Chrono montant pour tenir le plus longtemps possible.
@@ -277,11 +280,11 @@ struct WorkoutSessionView: View {
             let elapsed = stopwatchElapsed(now: timeline.date)
             VStack(spacing: 4) {
                 Text(AppFormatters.clockDuration(seconds: elapsed))
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.hfHero)
                     .monospacedDigit()
                     .foregroundStyle(Color.primary)
                 Text(record > 0 ? "au max · record : \(WorkoutExercise.durationLabel(record))" : "tenez le plus longtemps possible")
-                    .font(.title3.weight(.medium))
+                    .font(.hfSupporting.weight(.medium))
                     .foregroundStyle(record > 0 && elapsed > record ? tint : .secondary)
             }
             .frame(height: 200)
@@ -310,10 +313,10 @@ struct WorkoutSessionView: View {
             Image(systemName: symbol)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 52, height: 52)
-                .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                .frame(width: 56, height: 56)
+                .background(Palette.sunken, in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(label)
     }
 
@@ -322,7 +325,7 @@ struct WorkoutSessionView: View {
             let remaining = remainingSeconds(total: total, now: timeline.date)
             ZStack {
                 Circle()
-                    .stroke(tint.opacity(0.18), lineWidth: 14)
+                    .stroke(Palette.sunken, lineWidth: 14)
                 Circle()
                     .trim(from: 0, to: Double(remaining) / Double(max(total, 1)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 14, lineCap: .round))
@@ -330,11 +333,12 @@ struct WorkoutSessionView: View {
                     .animation(.linear(duration: 0.2), value: remaining)
                 VStack(spacing: 2) {
                     Text(AppFormatters.clockDuration(seconds: remaining))
-                        .font(.system(size: 60, weight: .bold, design: .rounded))
+                        .font(.hfHero)
+                        .minimumScaleFactor(0.7)
                         .monospacedDigit()
                         .foregroundStyle(Color.primary)
                     Text(label)
-                        .font(.subheadline)
+                        .font(.hfSupporting)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -354,15 +358,15 @@ struct WorkoutSessionView: View {
 
             VStack(spacing: 2) {
                 Text("Ensuite")
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.secondary)
                 Text("\(next.exercise.displayName) · \(amountText(next.exercise))")
-                    .font(.title3.weight(.semibold))
+                    .font(.hfSectionTitle)
                     .foregroundStyle(Color.primary)
                     .multilineTextAlignment(.center)
                 if let setLabel = next.setLabel {
                     Text(setLabel)
-                        .font(.subheadline)
+                        .font(.hfSupporting)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -394,7 +398,7 @@ struct WorkoutSessionView: View {
         let next = WorkoutPlan.progressed(routine.exercises)
         return VStack(alignment: .leading, spacing: 10) {
             Label("Prêt à monter d'un cran ?", systemImage: "chart.line.uptrend.xyaxis")
-                .font(.headline)
+                .font(.hfCardTitle)
                 .foregroundStyle(Color.primary)
             ForEach(routine.exercises.indices, id: \.self) { index in
                 let before = routine.exercises[index]
@@ -407,31 +411,21 @@ struct WorkoutSessionView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                .font(.subheadline)
+                .font(.hfSupporting)
             }
             HStack(spacing: 10) {
-                Button {
+                Button("Pas maintenant") {
                     handleIncrease(accept: false)
-                } label: {
-                    Text("Pas maintenant")
-                        .frame(maxWidth: .infinity, minHeight: 40)
                 }
-                .buttonStyle(.bordered)
-                .tint(Color.primary)
+                .buttonStyle(.neutral)
 
-                Button {
+                Button("Augmenter") {
                     handleIncrease(accept: true)
-                } label: {
-                    Text("Augmenter")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: 40)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(tint)
+                .buttonStyle(PrimaryButtonStyle.habit(habit.colorHex))
             }
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cardBackground()
     }
 
     // MARK: - Commandes
@@ -480,7 +474,6 @@ struct WorkoutSessionView: View {
                         goBack()
                     }
                     .disabled(done == 0)
-                    .opacity(done == 0 ? 0.4 : 1)
 
                     secondaryButton(
                         title: step.exercise.kind == .duration ? "Terminer" : "Passer",
@@ -493,31 +486,23 @@ struct WorkoutSessionView: View {
         }
     }
 
-    /// Bouton principal : fond plein, texte blanc, toujours lisible.
+    /// Bouton principal : couleur de l'habitude, texte choisi pour rester lisible.
     private func primaryButton(title: String, symbol: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let symbol { Image(systemName: symbol) }
                 Text(title).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .font(.headline)
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryButtonStyle.habit(habit.colorHex))
     }
 
-    /// Bouton secondaire : fond gris système, texte en couleur principale.
+    /// Bouton secondaire : creux discret, texte principal.
     private func secondaryButton(title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.primary)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.neutral)
     }
 
     // MARK: - Logique
@@ -652,7 +637,7 @@ struct WorkoutSessionView: View {
 
     private func endRest(playSound: Bool) {
         if playSound { playSignal() }
-        withAnimation(.snappy(duration: 0.3)) {
+        Motion.animate {
             isResting = false
         }
         resetStepState()
@@ -670,7 +655,7 @@ struct WorkoutSessionView: View {
         do {
             let finished = try HabitService(context: context)
                 .setWorkoutProgress(target, for: habit, on: day, value: performed)
-            withAnimation(.snappy(duration: 0.3)) {
+            Motion.animate {
                 done = target
             }
             if finished || target == steps.count {
@@ -703,7 +688,7 @@ struct WorkoutSessionView: View {
                 try service.postponeWorkoutIncrease(for: habit)
                 Haptics.selection()
             }
-            withAnimation { increaseHandled = true }
+            Motion.animate { increaseHandled = true }
         } catch {
             errorMessage = error.localizedDescription
         }

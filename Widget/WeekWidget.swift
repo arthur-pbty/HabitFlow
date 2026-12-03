@@ -58,7 +58,7 @@ struct WeekWidgetView: View {
     }
 
     private var accent: Color {
-        Color(red: 0.243, green: 0.612, blue: 0.478)
+        WidgetPalette.accent
     }
 
     var body: some View {
@@ -83,7 +83,7 @@ struct WeekWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(for: .widget) {
-            Color(.systemBackground)
+            WidgetPalette.surface
         }
         .widgetURL(URL(string: "\(HabitFlowShared.deepLinkScheme)://today"))
     }
@@ -179,8 +179,8 @@ struct WeekWidgetView: View {
     }
 
     private func barColor(for day: WidgetDayEntry) -> Color {
-        if day.isFuture { return Color.primary.opacity(0.06) }
-        guard day.expected > 0 else { return Color.primary.opacity(0.10) }
+        if day.isFuture { return WidgetPalette.sunken.opacity(0.5) }
+        guard day.expected > 0 else { return WidgetPalette.sunken }
         return day.fraction >= 1 ? accent : accent.opacity(0.35)
     }
 }

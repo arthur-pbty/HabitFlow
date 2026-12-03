@@ -39,14 +39,13 @@ struct HabitEditorView: View {
 
                 if let message = model.validationMessage {
                     Section {
-                        Label(message, systemImage: "exclamationmark.circle")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
+                        Label(message, systemImage: "exclamationmark.triangle.fill")
+                            .font(.hfSupporting)
+                            .foregroundStyle(Palette.warning)
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Design.background)
+            .themedList()
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -156,14 +155,14 @@ struct HabitEditorView: View {
                         symbolName: model.symbolName,
                         letter: model.usesLetterIcon ? model.letterIcon : nil,
                         color: Color(hex: model.colorHex),
-                        size: 44
+                        size: 52
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel("Changer l'icône")
 
                 TextField("Nom de l'habitude", text: $model.name)
-                    .font(.title3.weight(.medium))
+                    .font(.hfSectionTitle)
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(.done)
             }
@@ -344,7 +343,7 @@ struct HabitEditorView: View {
             .font(.footnote)
         } else {
             Text(WorkoutPlan.summary(for: model.workoutExercises))
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
         }
 
@@ -375,7 +374,7 @@ struct HabitEditorView: View {
         Toggle("Augmenter peu à peu", isOn: $model.workoutAutoProgress)
         if model.workoutAutoProgress {
             Text("Toutes les \(WorkoutPlan.sessionsBeforeIncrease) séances terminées, l'app propose +10 % de répétitions et quelques secondes de plus.")
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
         }
     }
@@ -609,7 +608,7 @@ struct HabitEditorView: View {
                 Toggle("S'adapter à mes horaires", isOn: $model.reminderAdaptive)
                 if model.reminderAdaptive {
                     Text("Après \(ReminderTiming.minimumSamples) validations, le rappel arrive 30 min avant votre heure habituelle.")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
 
@@ -823,6 +822,7 @@ private struct ExerciseEditorSheet: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle(exercise.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -886,8 +886,7 @@ private struct ExceptionsVacationsView: View {
                 Text("Ces jours ne comptent ni comme réussite ni comme échec.")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Design.background)
+        .themedList()
         .navigationTitle("Exceptions et vacances")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -971,8 +970,7 @@ private struct DeadlineGoalEditorView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Design.background)
+        .themedList()
         .navigationTitle("Objectif à échéance")
         .navigationBarTitleDisplayMode(.inline)
     }

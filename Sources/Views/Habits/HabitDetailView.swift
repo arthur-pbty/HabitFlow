@@ -162,9 +162,7 @@ struct HabitDetailView: View {
                         Label("Supprimer", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "ellipsis")
                 }
                 .accessibilityLabel("Options de l'habitude")
             }
@@ -226,8 +224,8 @@ struct HabitDetailView: View {
                 historySection
             }
             .padding(.horizontal, Design.horizontalPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.top, Spacing.xs)
+            .padding(.bottom, Spacing.xxl)
         }
         .background(Design.background.ignoresSafeArea())
     }
@@ -235,26 +233,36 @@ struct HabitDetailView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .top, spacing: Spacing.m) {
             HabitIcon(
                 symbolName: habit.symbolName,
                 letter: habit.displayLetter,
                 color: tint,
-                size: 44
+                size: 56
             )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(habit.isPaused ? "En pause · \(habit.scheduleDescription)" : habit.scheduleDescription)
-                    .font(.subheadline)
-                    .foregroundStyle(habit.isPaused ? Color.orange : Color.secondary)
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(habit.scheduleDescription)
+                    .font(.hfCardTitle)
+                if habit.isPaused || habit.activeTimeWindow != nil {
+                    HStack(spacing: Spacing.xs - 2) {
+                        if habit.isPaused {
+                            Pill(text: "En pause", symbol: "pause.fill", tint: Palette.warning)
+                        }
+                        if let window = habit.activeTimeWindow {
+                            Pill(text: window.label, symbol: "clock")
+                        }
+                    }
+                    .padding(.top, 2)
+                }
                 if !habit.goal.isEmpty {
                     Text(habit.goal)
-                        .font(.footnote.weight(.medium))
+                        .font(.hfSupporting.weight(.medium))
                         .foregroundStyle(tint)
                 }
                 if !habit.details.isEmpty {
                     Text(habit.details)
-                        .font(.footnote)
+                        .font(.hfSupporting)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -290,36 +298,31 @@ struct HabitDetailView: View {
         let amount = habit.quantity(on: now, calendar: calendar)
         let limit = habit.effectiveQuantityGoal
         let exceeded = amount > limit
-        let color: Color = exceeded ? .orange : tint
-        return VStack(spacing: 14) {
+        let color: Color = exceeded ? Palette.warning : tint
+        return VStack(spacing: Spacing.m) {
             VStack(spacing: 2) {
                 Text("\(amount)")
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.hfHero)
                     .monospacedDigit()
                     .foregroundStyle(color)
                     .contentTransition(.numericText())
                 Text("sur \(limit) \(habit.displayQuantityUnit) maximum")
-                    .font(.headline)
+                    .font(.hfCardTitle)
                 Text(exceeded ? "Limite dépassée aujourd'hui" : (amount == limit ? "Limite atteinte, on s'arrête là" : "Encore \(limit - amount) possible(s)"))
-                    .font(.subheadline)
-                    .foregroundStyle(exceeded ? Color.orange : .secondary)
+                    .font(.hfSupporting)
+                    .foregroundStyle(exceeded ? AnyShapeStyle(Palette.warning) : AnyShapeStyle(.secondary))
             }
             .frame(maxWidth: .infinity)
 
-            ProgressView(value: QuantityMath.fraction(amount: amount, goal: limit))
-                .tint(color)
+            ProgressBar(progress: QuantityMath.fraction(amount: amount, goal: limit), tint: color)
 
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.s - 2) {
                 Button {
                     changeLimit(-habit.effectiveQuantityStep)
                 } label: {
                     Image(systemName: "minus")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .frame(width: 56, height: 50)
-                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NeutralButtonStyle(fullWidth: false))
                 .disabled(amount == 0)
                 .accessibilityLabel("Retirer \(habit.effectiveQuantityStep)")
 
@@ -327,22 +330,18 @@ struct HabitDetailView: View {
                     changeLimit(habit.effectiveQuantityStep)
                 } label: {
                     Label("+\(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)", systemImage: "plus")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(exceeded ? PrimaryButtonStyle(fill: Palette.warning, foreground: .white) : PrimaryButtonStyle.habit(habit.colorHex))
             }
         }
-        .cardBackground(padding: 18)
+        .cardBackground()
     }
 
     private func changeLimit(_ amount: Int) {
         do {
             let within = try HabitService(context: context).addLimitQuantity(amount, for: habit, on: now)
             if within { Haptics.selection() } else { Haptics.warning() }
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
         } catch {
@@ -357,32 +356,26 @@ struct HabitDetailView: View {
         let days = elapsed / 86_400
         let hours = (elapsed % 86_400) / 3_600
         let best = habit.quitBestDays(now: now)
-        return VStack(spacing: 14) {
+        return VStack(spacing: Spacing.m) {
             VStack(spacing: 2) {
                 Text("\(days)")
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.hfHero)
                     .monospacedDigit()
                     .foregroundStyle(tint)
                     .contentTransition(.numericText())
                 Text(days == 1 ? "jour sans craquer" : "jours sans craquer")
-                    .font(.headline)
+                    .font(.hfCardTitle)
                 Text(hours > 0 ? "et \(hours) h · record : \(best) j" : "Record : \(best) j")
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
             .frame(maxWidth: .infinity)
 
-            Button {
+            Button("J'ai craqué") {
                 confirmingRelapse = true
-            } label: {
-                Text("J'ai craqué")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.neutral)
             .confirmationDialog("Remettre le compteur à zéro ?", isPresented: $confirmingRelapse, titleVisibility: .visible) {
                 Button("Oui, j'ai craqué", role: .destructive) { recordRelapse() }
                 Button("Annuler", role: .cancel) {}
@@ -390,14 +383,14 @@ struct HabitDetailView: View {
                 Text("Ce n'est pas un échec : votre record reste enregistré et chaque jour compte à nouveau dès maintenant.")
             }
         }
-        .cardBackground(padding: 18)
+        .cardBackground()
     }
 
     private func recordRelapse() {
         do {
             try HabitService(context: context).recordRelapse(for: habit)
             Haptics.warning()
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
         } catch {
@@ -415,7 +408,7 @@ struct HabitDetailView: View {
         return VStack(alignment: .leading, spacing: 12) {
             if habit.workoutRoutines.count > 1, let routine {
                 Label("Aujourd'hui : \(routine.displayName)", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .foregroundStyle(tint)
             }
             VStack(spacing: 0) {
@@ -424,13 +417,13 @@ struct HabitDetailView: View {
                     let exerciseDone = finished || exerciseSteps.allSatisfy { $0.index < done }
                     HStack(spacing: 10) {
                         Image(systemName: exerciseDone ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(exerciseDone ? tint : Color.secondary.opacity(0.5))
+                            .foregroundStyle(exerciseDone ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
                         Text(exercise.displayName)
                             .strikethrough(exerciseDone, color: .secondary)
                             .foregroundStyle(exerciseDone ? .secondary : .primary)
                         Spacer(minLength: 8)
                         Text(exercise.compactLabel)
-                            .font(.subheadline)
+                            .font(.hfSupporting)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
@@ -443,22 +436,15 @@ struct HabitDetailView: View {
                     toggleToday()
                 } label: {
                     Label("Séance faite · annuler", systemImage: "arrow.uturn.backward")
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(Color.secondary)
+                .buttonStyle(.neutral)
             } else {
                 Button {
                     showingWorkout = true
                 } label: {
                     Label(done > 0 ? "Reprendre la séance" : "Commencer la séance", systemImage: "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 46)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(tint)
+                .buttonStyle(PrimaryButtonStyle.habit(habit.colorHex))
             }
         }
         .cardBackground()
@@ -472,20 +458,19 @@ struct HabitDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Label(goalTitle(goal), systemImage: progress.isReached ? "flag.checkered" : "flag")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .foregroundStyle(progress.isReached ? tint : Color.primary)
                     Spacer(minLength: 8)
                     Text("\(progress.current)/\(progress.target)")
                         .font(.subheadline.weight(.bold))
                         .monospacedDigit()
                 }
-                ProgressView(value: progress.fraction)
-                    .tint(progress.isExpired ? Color.orange : tint)
+                ProgressBar(progress: progress.fraction, tint: progress.isExpired ? Palette.warning : tint, height: 6)
                 Text(goalDetail(goal, progress))
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
             }
-            .cardBackground(padding: 14)
+            .cardBackground()
         }
     }
 
@@ -525,7 +510,8 @@ struct HabitDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Performances")
-                        .font(.title3.weight(.semibold))
+                        .font(.hfSectionTitle)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     Menu {
                         ForEach(exercises) { exercise in
@@ -561,10 +547,10 @@ struct HabitDetailView: View {
                             ? "Total par séance (toutes séries). Record d'affilée : \(record) rép."
                             : "Temps total par séance. Record : \(WorkoutExercise.durationLabel(record))"
                     )
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
                 }
-                .cardBackground(padding: 14)
+                .cardBackground()
             }
         }
     }
@@ -575,7 +561,7 @@ struct HabitDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Label("Quantité", systemImage: "plus.forwardslash.minus")
-                    .font(.headline)
+                    .font(.hfCardTitle)
                 Spacer(minLength: 8)
                 Text(
                     QuantityMath.label(
@@ -584,7 +570,7 @@ struct HabitDetailView: View {
                         unit: habit.displayQuantityUnit
                     )
                 )
-                .font(.system(.title3, design: .rounded, weight: .semibold))
+                .font(.hfMetricSmall)
                 .monospacedDigit()
                 .foregroundStyle(isTargetReachedToday ? tint : Color.primary)
                 .contentTransition(.numericText())
@@ -592,28 +578,21 @@ struct HabitDetailView: View {
                 .minimumScaleFactor(0.7)
             }
 
-            ProgressView(
-                value: QuantityMath.fraction(amount: todayQuantity, goal: habit.dailyQuantityGoal)
-            )
-            .tint(tint)
-            .scaleEffect(x: 1, y: 1.6, anchor: .center)
+            ProgressBar(progress: QuantityMath.fraction(amount: todayQuantity, goal: habit.dailyQuantityGoal), tint: tint)
 
             if isTargetReachedToday {
                 Label("Objectif atteint", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .foregroundStyle(tint)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.s - 2) {
                 Button {
                     addQuantity(-habit.effectiveQuantityStep)
                 } label: {
                     Image(systemName: "minus")
-                        .frame(width: 44, height: 44)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(tint)
+                .buttonStyle(NeutralButtonStyle(fullWidth: false))
                 .disabled(todayQuantity == 0)
                 .accessibilityLabel("Retirer \(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)")
 
@@ -621,12 +600,8 @@ struct HabitDetailView: View {
                     addQuantity(habit.effectiveQuantityStep)
                 } label: {
                     Label("+\(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(tint)
+                .buttonStyle(PrimaryButtonStyle.habit(habit.colorHex))
 
                 Menu {
                     ForEach([2, 5, 10], id: \.self) { factor in
@@ -645,11 +620,11 @@ struct HabitDetailView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .frame(width: 44, height: 44)
+                        .font(.hfCardTitle)
+                        .foregroundStyle(.primary)
+                        .frame(width: 50, height: 50)
+                        .background(Palette.sunken, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(tint)
                 .accessibilityLabel("Plus d'options")
             }
 
@@ -665,7 +640,8 @@ struct HabitDetailView: View {
                         }
                         Text("Relire « \(habit.healthMetric.title) » dans Santé")
                     }
-                    .font(.footnote.weight(.medium))
+                    .font(.hfSupporting.weight(.medium))
+                    .frame(minHeight: Design.minTapSize)
                 }
                 .disabled(isSyncingHealth)
             }
@@ -682,7 +658,7 @@ struct HabitDetailView: View {
             } else {
                 Haptics.selection()
             }
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             refreshNotifications()
@@ -703,7 +679,7 @@ struct HabitDetailView: View {
         }
         let reached = await HealthSync.syncToday(habits: [habit], context: context)
         if !reached.isEmpty { Haptics.success() }
-        withAnimation(.snappy(duration: 0.2)) {
+        Motion.animate(Motion.quick) {
             now = .now
         }
     }
@@ -728,23 +704,22 @@ struct HabitDetailView: View {
         {
             HStack(spacing: 10) {
                 Image(systemName: "snowflake")
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(Palette.info)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Oubli \(AppFormatters.relativeDay(day, calendar: calendar, now: now).lowercased()) ?")
                         .font(.subheadline.weight(.medium))
                     Text("\(freezePolicy.remaining(in: habit.freezeDays, monthContaining: day)) joker(s) ce mois-ci")
-                        .font(.caption)
+                        .font(.hfCaption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button("Utiliser") {
                     freeze(day)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(.cyan)
+                .buttonStyle(SecondaryButtonStyle(tint: Palette.info, fullWidth: false))
             }
-            .cardBackground(padding: 14)
+            .cardBackground()
         }
     }
 
@@ -757,7 +732,7 @@ struct HabitDetailView: View {
             } else {
                 Haptics.warning()
             }
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
         } catch {
@@ -770,7 +745,7 @@ struct HabitDetailView: View {
         do {
             try HabitService(context: context).unfreeze(habit, on: day)
             Haptics.impact(.light)
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
         } catch {
@@ -792,13 +767,8 @@ struct HabitDetailView: View {
                             ? "arrow.uturn.backward.circle"
                             : "checkmark.circle.fill"
                     )
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 46)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(isTargetReachedToday ? Color.secondary : Color.accentColor)
+                .buttonStyle(isTargetReachedToday ? PrimaryButtonStyle(fill: Palette.sunken, foreground: .primary) : PrimaryButtonStyle.habit(habit.colorHex))
 
                 if habit.frequency.usesPeriodTarget {
                     progressRow(
@@ -815,16 +785,16 @@ struct HabitDetailView: View {
             .cardBackground()
         } else if habit.isPaused {
             Label("Habitude en pause. Réactivez-la pour la suivre à nouveau.", systemImage: "pause.circle")
-                .font(.footnote)
+                .font(.hfSupporting)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground(padding: 14)
+                .cardBackground()
         } else {
             Label("Cette habitude n'est pas prévue aujourd'hui.", systemImage: "moon.zzz")
-                .font(.footnote)
+                .font(.hfSupporting)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground(padding: 14)
+                .cardBackground()
         }
     }
 
@@ -844,11 +814,10 @@ struct HabitDetailView: View {
     }
 
     private func progressRow(value: Double, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            ProgressView(value: value)
-                .tint(tint)
+        VStack(alignment: .leading, spacing: Spacing.xs - 2) {
+            ProgressBar(progress: value, tint: tint, height: 6)
             Text(label)
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
@@ -860,12 +829,12 @@ struct HabitDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Label("Minuteur", systemImage: "stopwatch")
-                    .font(.headline)
+                    .font(.hfCardTitle)
 
                 Spacer(minLength: 8)
 
                 Text(AppFormatters.clockDuration(seconds: todayTimerSeconds))
-                    .font(.system(.title2, design: .rounded, weight: .semibold))
+                    .font(.hfMetric)
                     .monospacedDigit()
                     .foregroundStyle(isTargetReachedToday ? tint : Color.primary)
                     .contentTransition(.numericText())
@@ -875,30 +844,31 @@ struct HabitDetailView: View {
                     Haptics.selection()
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 34, height: 34)
+                        .font(.hfLabel)
+                        .foregroundStyle(tint)
+                        .frame(width: 36, height: 36)
                         .background(tint.opacity(0.12), in: Circle())
+                        .frame(width: Design.minTapSize, height: Design.minTapSize)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Ouvrir le minuteur en plein écran")
             }
 
-            ProgressView(value: timerProgress)
-                .tint(tint)
-                .scaleEffect(x: 1, y: 1.6, anchor: .center)
+            ProgressBar(progress: timerProgress, tint: tint)
 
             HStack(alignment: .firstTextBaseline) {
                 Text(timerStatusLabel)
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 Text("\(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds)) / validation")
-                    .font(.caption)
+                    .font(.hfCaption)
                     .foregroundStyle(.secondary)
             }
 
             if isTargetReachedToday {
                 Label("Objectif atteint", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .foregroundStyle(tint)
 
                 Button(action: toggleToday) {
@@ -908,14 +878,10 @@ struct HabitDetailView: View {
                             : "Annuler la validation du jour",
                         systemImage: "arrow.uturn.backward.circle"
                     )
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 42)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(Color.secondary)
+                .buttonStyle(.neutral)
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.s - 2) {
                     Button(action: toggleTimer) {
                         Label(
                             isTimerRunning
@@ -923,12 +889,8 @@ struct HabitDetailView: View {
                                 : (todayTimerSeconds > 0 ? "Reprendre" : "Démarrer"),
                             systemImage: isTimerRunning ? "pause.fill" : "play.fill"
                         )
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                    .tint(tint)
+                    .buttonStyle(PrimaryButtonStyle.habit(habit.colorHex))
 
                     Menu {
                         Button("Ajouter 1 min") { adjustTimer(by: 60) }
@@ -940,15 +902,16 @@ struct HabitDetailView: View {
                         Button("Retirer 10 min") { adjustTimer(by: -600) }
                     } label: {
                         Label("Ajuster", systemImage: "slider.horizontal.3")
-                            .frame(minHeight: 44)
+                            .font(.hfCardTitle)
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, Spacing.m)
+                            .frame(minHeight: 50)
+                            .background(Palette.sunken, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                    .tint(tint)
                 }
 
                 Text("Le minuteur s'arrête automatiquement lorsque l'objectif est atteint. Ajustez le temps si vous avez oublié de le démarrer.")
-                    .font(.caption2)
+                    .font(.hfFootnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -975,32 +938,18 @@ struct HabitDetailView: View {
         // Un seul calcul par rendu : chaque accès à `stats` reconstruit
         // l'instantané et parcourt tout l'historique.
         let stats = self.stats
+        let unit = stats.streakUnit.short
         return HStack(spacing: 0) {
-            statColumn(value: "\(stats.currentStreak)", label: "Série", tint: .orange)
-            Divider().frame(height: 34)
-            statColumn(value: "\(stats.bestStreak)", label: "Record", tint: .primary)
-            Divider().frame(height: 34)
-            statColumn(value: AppFormatters.percentage(stats.successRate), label: "Réussite", tint: .primary)
-            Divider().frame(height: 34)
-            statColumn(value: "\(stats.totalCompletions)", label: "Total", tint: .primary)
+            MetricColumn(value: "\(stats.currentStreak) \(unit)", label: "Série", tint: stats.currentStreak > 0 ? Palette.ember : nil)
+            MetricDivider()
+            MetricColumn(value: "\(stats.bestStreak) \(unit)", label: "Record")
+            MetricDivider()
+            MetricColumn(value: AppFormatters.percentage(stats.successRate), label: "Réussite")
+            MetricDivider()
+            MetricColumn(value: "\(stats.totalCompletions)", label: "Total")
         }
-        .cardBackground(padding: 14)
+        .cardBackground()
         .accessibilityElement(children: .combine)
-    }
-
-    private func statColumn(value: String, label: String, tint: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var periodLabel: String {
@@ -1023,12 +972,13 @@ struct HabitDetailView: View {
         // 90 cases) : chacun parcourt l'historique ou décode du JSON.
         let snapshot = habit.snapshot
         let freezeDays = habit.freezeDays
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Design.headerSpacing) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Dernières semaines")
-                    .font(.title3.weight(.semibold))
+                    .font(.hfSectionTitle)
+                    .accessibilityAddTraits(.isHeader)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: Spacing.xs)
 
                 Menu {
                     ForEach(heatmapOptions, id: \.self) { option in
@@ -1048,8 +998,10 @@ struct HabitDetailView: View {
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2.weight(.semibold))
                     }
-                    .font(.subheadline)
+                    .font(.hfSupporting)
                     .foregroundStyle(.secondary)
+                    .frame(minHeight: Design.minTapSize)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Nombre de jours affichés")
             }
@@ -1074,9 +1026,9 @@ struct HabitDetailView: View {
                     legend(color: tint, label: "Validée")
                     legend(color: tint.opacity(0.45), label: "En cours")
                     legend(color: tint.opacity(0.14), label: "Prévue")
-                    legend(color: Color.primary.opacity(0.06), label: "Hors fréquence")
+                    legend(color: Palette.sunken, label: "Hors fréquence")
                     if !freezeDays.isEmpty {
-                        legend(color: Color.cyan.opacity(0.25), label: "Joker")
+                        legend(color: Palette.info.opacity(0.25), label: "Joker")
                     }
                 }
             }
@@ -1093,26 +1045,26 @@ struct HabitDetailView: View {
         let isToday = calendar.isDateInToday(day)
         let frozen = freezeDays.contains(calendar.startOfDay(for: day))
 
-        return RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
             .fill(
                 completed
                     ? tint
                     : (partial
                         ? tint.opacity(0.45)
                         : (frozen
-                            ? Color.cyan.opacity(0.25)
-                            : (due ? tint.opacity(0.14) : Color.primary.opacity(0.06))))
+                            ? Palette.info.opacity(0.25)
+                            : (due ? tint.opacity(0.14) : Palette.sunken)))
             )
             .frame(height: 28)
             .overlay {
                 if frozen {
                     Image(systemName: "snowflake")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.cyan)
+                        .foregroundStyle(Palette.info)
                 }
                 if isToday {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(tint.opacity(0.8), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.7), lineWidth: 1.5)
                 }
             }
             .accessibilityElement()
@@ -1139,7 +1091,7 @@ struct HabitDetailView: View {
                 .fill(color)
                 .frame(width: 9, height: 9)
             Text(label)
-                .font(.caption2)
+                .font(.hfFootnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -1163,7 +1115,7 @@ struct HabitDetailView: View {
     private var historySection: some View {
         // Regroupement des validations calculé une seule fois par rendu.
         let days = Array(historyDays.prefix(5))
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Design.headerSpacing) {
             if !days.isEmpty {
                 SectionHeader(title: "Historique")
 
@@ -1181,36 +1133,31 @@ struct HabitDetailView: View {
                                             .foregroundStyle(tint)
                                     }
                                     Text(AppFormatters.relativeDay(entry.day, calendar: calendar, now: now))
-                                        .font(.subheadline)
+                                        .font(.hfSupporting.weight(.medium))
                                     Spacer(minLength: 8)
                                     if entry.count > 1 {
-                                        Text("×\(entry.count)")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(tint)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 2)
-                                            .background(tint.opacity(0.12), in: Capsule())
+                                        Pill(text: "×\(entry.count)", tint: tint)
                                     }
                                     if entry.durationSeconds > 0 {
                                         Text(AppFormatters.compactDuration(seconds: entry.durationSeconds))
-                                            .font(.caption)
+                                            .font(.hfCaption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                     }
                                     if entry.quantity > 0 {
                                         Text("\(entry.quantity) \(habit.displayQuantityUnit)")
-                                            .font(.caption)
+                                            .font(.hfCaption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                             .lineLimit(1)
                                     }
                                     Text(AppFormatters.shortDate(entry.day))
-                                        .font(.caption)
+                                        .font(.hfCaption)
                                         .foregroundStyle(.secondary)
                                 }
                                 if !entry.note.isEmpty {
                                     Text(entry.note)
-                                        .font(.caption)
+                                        .font(.hfCaption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
@@ -1224,11 +1171,13 @@ struct HabitDetailView: View {
                         .accessibilityHint("Ouvre la note de cette journée")
 
                         if index < days.count - 1 {
-                            Divider()
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 0.5)
                         }
                     }
                 }
-                .cardBackground(padding: 14)
+                .cardBackground()
             }
         }
     }
@@ -1271,7 +1220,7 @@ struct HabitDetailView: View {
                 try service.startTimer(for: habit, now: .now)
                 Haptics.impact(.medium)
             }
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             LiveActivityManager.shared.sync(for: habit)
@@ -1286,7 +1235,7 @@ struct HabitDetailView: View {
         do {
             try HabitService(context: context)
                 .adjustTimer(for: habit, by: seconds, on: now, now: .now)
-            withAnimation(.snappy(duration: 0.2)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             Haptics.selection()
@@ -1307,7 +1256,7 @@ struct HabitDetailView: View {
             } else {
                 Haptics.impact(.light)
             }
-            withAnimation(.snappy(duration: 0.25)) {
+            Motion.animate(Motion.quick) {
                 now = .now
             }
             refreshNotifications()
@@ -1336,7 +1285,7 @@ struct HabitDetailView: View {
                 NotificationService.shared.cancel(for: habit.id)
                 Haptics.impact(.medium)
             }
-            withAnimation(.snappy) {
+            Motion.animate {
                 now = .now
             }
         } catch {

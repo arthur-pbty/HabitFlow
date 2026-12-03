@@ -52,8 +52,8 @@ struct StatisticsView: View {
                 }
             }
             .padding(.horizontal, Design.horizontalPadding)
-            .padding(.top, 6)
-            .padding(.bottom, 32)
+            .padding(.top, Spacing.xxs)
+            .padding(.bottom, Spacing.xxl)
         }
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Progrès")
@@ -78,9 +78,7 @@ struct StatisticsView: View {
                         Label("Ton année \(String(YearReviewView.defaultYear()))", systemImage: "sparkles")
                     }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "square.and.arrow.up")
                 }
                 .accessibilityLabel("Partager un récapitulatif")
             }
@@ -88,9 +86,7 @@ struct StatisticsView: View {
                 NavigationLink {
                     CalendarView()
                 } label: {
-                    Image(systemName: "calendar")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ToolbarIcon(systemName: "calendar")
                 }
                 .accessibilityLabel("Calendrier")
             }
@@ -121,37 +117,34 @@ struct StatisticsView: View {
 
     // MARK: - Ton année
 
+    /// Bandeau de fin d'année : une couleur pleine plutôt qu'un dégradé,
+    /// pour rester dans le langage de l'app.
     private var yearReviewBanner: some View {
         Button {
             showingYearReview = true
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.s) {
                 Image(systemName: "sparkles")
                     .font(.title2)
-                    .foregroundStyle(.white)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ton année \(String(YearReviewView.defaultYear())) est prête")
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                        .font(.hfCardTitle)
                     Text("Tes chiffres clés, à partager")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.hfSupporting)
+                        .opacity(0.85)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: Spacing.xs)
                 Image(systemName: "chevron.right")
-                    .foregroundStyle(.white.opacity(0.8))
+                    .font(.hfLabel)
+                    .opacity(0.8)
+                    .accessibilityHidden(true)
             }
-            .padding(16)
-            .background(
-                LinearGradient(
-                    colors: [Color(hex: "#1F3A5F"), Color(hex: "#3E9C7A")],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
+            .foregroundStyle(Palette.onAccent)
+            .padding(Spacing.m)
+            .background(.tint, in: RoundedRectangle(cornerRadius: Design.cardCornerRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     // MARK: - Constats
@@ -160,109 +153,106 @@ struct StatisticsView: View {
     private var insightsSection: some View {
         let items = model.insights
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Constats")
-                    .font(.title3.weight(.semibold))
-                VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Design.headerSpacing) {
+                SectionHeader(title: "Constats")
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     ForEach(items) { insight in
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: Spacing.s) {
                             Image(systemName: insight.symbolName)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .font(.hfLabel)
+                                .foregroundStyle(.tint)
                                 .frame(width: 22)
+                                .accessibilityHidden(true)
                             Text(insight.text)
-                                .font(.subheadline)
+                                .font(.hfSupporting)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground(padding: 14)
+                .cardBackground()
             }
         }
     }
 
     private var motivationSection: some View {
         let summary = badgeSummary
-        return HStack(spacing: 12) {
+        return HStack(spacing: Spacing.s) {
             NavigationLink {
                 AchievementsView()
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Badges", systemImage: "rosette")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.yellow)
-                    Text("\(summary.unlocked)/\(summary.total)")
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text(summary.next.map { "Prochain : \($0.achievement.title)" } ?? "Tous débloqués")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground(padding: 14)
+                shortcutCard(
+                    symbol: "rosette",
+                    title: "Badges",
+                    tint: Palette.warning,
+                    value: "\(summary.unlocked)/\(summary.total)",
+                    detail: summary.next.map { "Prochain : \($0.achievement.title)" } ?? "Tous débloqués"
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
 
             Button {
                 AppRouter.shared.showWeeklyReport()
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Bilan", systemImage: "doc.text.magnifyingglass")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                    Text("\(model.aggregate.weekly.percentage) %")
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text("Semaine en cours")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardBackground(padding: 14)
+                shortcutCard(
+                    symbol: "doc.text.magnifyingglass",
+                    title: "Bilan",
+                    tint: nil,
+                    value: "\(model.aggregate.weekly.percentage) %",
+                    detail: "Semaine en cours"
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
         }
+    }
+
+    /// Carte-raccourci vers un écran (badges, bilan).
+    private func shortcutCard(symbol: String, title: String, tint: Color?, value: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xs - 2) {
+            HStack {
+                Label(title, systemImage: symbol)
+                    .font(.hfCaption.weight(.semibold))
+                    .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            Text(value)
+                .font(.hfMetric)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+            Text(detail)
+                .font(.hfFootnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Vue d'ensemble
 
     /// Les quatre chiffres clés sur une seule carte.
     private var overviewSection: some View {
-        HStack(spacing: 0) {
-            overviewColumn("\(model.aggregate.currentStreak)", "Série", tint: .orange)
-            Divider().frame(height: 34)
-            overviewColumn("\(model.aggregate.bestStreak)", "Record")
-            Divider().frame(height: 34)
-            overviewColumn(AppFormatters.percentage(model.aggregate.successRate), "Réussite")
-            Divider().frame(height: 34)
-            overviewColumn("\(model.aggregate.totalCompletions)", "Total")
+        let streak = model.aggregate.currentStreak
+        return HStack(spacing: 0) {
+            MetricColumn(value: "\(streak) j", label: "Série", tint: streak > 0 ? Palette.ember : nil)
+            MetricDivider()
+            MetricColumn(value: "\(model.aggregate.bestStreak) j", label: "Record")
+            MetricDivider()
+            MetricColumn(value: AppFormatters.percentage(model.aggregate.successRate), label: "Réussite")
+            MetricDivider()
+            MetricColumn(value: "\(model.aggregate.totalCompletions)", label: "Total")
         }
-        .cardBackground(padding: 14)
+        .cardBackground()
         .accessibilityElement(children: .combine)
     }
 
-    private func overviewColumn(_ value: String, _ label: String, tint: Color = .primary) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     private var weeklyChartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Design.headerSpacing) {
             SectionHeader(title: "Huit dernières semaines", detail: "Validations")
 
             VStack(alignment: .leading, spacing: 12) {
@@ -271,7 +261,8 @@ struct StatisticsView: View {
                         x: .value("Semaine", week.weekStart, unit: .weekOfYear),
                         y: .value("Validées", week.completed)
                     )
-                    .foregroundStyle(Color.accentColor.gradient)
+                    .foregroundStyle(Color.accentColor)
+                    .cornerRadius(Radius.xs)
                 }
                 .frame(height: 150)
                 .chartXAxis {
@@ -289,7 +280,7 @@ struct StatisticsView: View {
                 .accessibilityLabel("Validations des huit dernières semaines")
 
                 Text("Chaque barre représente le nombre de validations effectuées pendant la semaine.")
-                    .font(.caption2)
+                    .font(.hfFootnote)
                     .foregroundStyle(.secondary)
             }
             .cardBackground()
@@ -299,16 +290,16 @@ struct StatisticsView: View {
     // MARK: - Année
 
     private var annualSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Design.headerSpacing) {
             SectionHeader(title: "Année en un regard", detail: "12 derniers mois")
 
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                HStack(spacing: Spacing.s) {
                     annualMetric(
                         symbol: "percent",
                         title: "Réussite",
                         value: AppFormatters.percentage(model.annual.fraction),
-                        tint: .blue
+                        tint: Palette.info
                     )
                     annualMetric(
                         symbol: "checkmark.circle",
@@ -320,7 +311,7 @@ struct StatisticsView: View {
                         symbol: "star",
                         title: "Meilleur jour",
                         value: model.bestWeekday?.weekday.shortName ?? "—",
-                        tint: .orange
+                        tint: Palette.warning
                     )
                 }
 
@@ -348,7 +339,7 @@ struct StatisticsView: View {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .fill(
                                 level < 0.1
-                                    ? Color.primary.opacity(0.06)
+                                    ? Palette.sunken
                                     : Color.accentColor.opacity(level)
                             )
                             .frame(width: 10, height: 10)
@@ -356,8 +347,9 @@ struct StatisticsView: View {
                     Text("Plus")
                     Spacer()
                 }
-                .font(.caption2)
+                .font(.hfFootnote)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             }
             .cardBackground()
         }
@@ -374,12 +366,12 @@ struct StatisticsView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(tint)
             Text(value)
-                .font(.title3.weight(.bold))
+                .font(.hfMetricSmall)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(title)
-                .font(.caption2)
+                .font(.hfFootnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -390,7 +382,7 @@ struct StatisticsView: View {
     // MARK: - Détail par habitude
 
     private var habitBreakdownSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Design.headerSpacing) {
             SectionHeader(title: "Par habitude")
 
             VStack(spacing: 0) {
@@ -398,12 +390,14 @@ struct StatisticsView: View {
                     performanceRow(row)
 
                     if index < model.habitRows.count - 1 {
-                        Divider()
+                        Rectangle()
+                            .fill(Palette.hairline)
+                            .frame(height: 0.5)
                             .padding(.leading, 46)
                     }
                 }
             }
-            .cardBackground(padding: 14)
+            .cardBackground()
         }
     }
 
@@ -422,7 +416,7 @@ struct StatisticsView: View {
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Text(detailLine(for: row))
-                        .font(.caption2)
+                        .font(.hfFootnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -430,7 +424,7 @@ struct StatisticsView: View {
                 Spacer(minLength: 8)
 
                 Text(AppFormatters.percentage(row.stats.successRate))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .monospacedDigit()
             }
 
@@ -509,7 +503,7 @@ private struct MonthHeatmapCard: View {
         if day.completed == 0 {
             return day.expected > 0
                 ? Color.accentColor.opacity(0.14)
-                : Color.primary.opacity(0.06)
+                : Palette.sunken
         }
         let fraction =
             day.expected > 0

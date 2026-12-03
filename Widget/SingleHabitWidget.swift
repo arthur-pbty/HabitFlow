@@ -143,7 +143,7 @@ struct SingleHabitWidgetView: View {
         }
         .containerBackground(for: .widget) {
             if family == .systemSmall {
-                Color(.systemBackground)
+                WidgetPalette.surface
             } else {
                 AccessoryWidgetBackground()
             }
@@ -297,8 +297,8 @@ struct SingleHabitWidgetView: View {
     private func color(for state: WidgetHabitSummary.DayState, tint: Color) -> Color {
         switch state {
         case .done: tint
-        case .missed: Color.primary.opacity(0.12)
-        case .notDue: Color.primary.opacity(0.04)
+        case .missed: WidgetPalette.sunken
+        case .notDue: WidgetPalette.sunken.opacity(0.4)
         }
     }
 

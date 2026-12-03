@@ -38,22 +38,22 @@ struct YearReviewView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: Spacing.l) {
                     HStack {
                         Button {
                             year -= 1
                         } label: {
-                            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                            ToolbarIcon(systemName: "chevron.left")
                         }
                         .accessibilityLabel("Année précédente")
                         Spacer()
                         Text(String(year))
-                            .font(.headline)
+                            .font(.hfCardTitle)
                         Spacer()
                         Button {
                             year += 1
                         } label: {
-                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                            ToolbarIcon(systemName: "chevron.right")
                         }
                         .disabled(year >= currentYear)
                         .accessibilityLabel("Année suivante")
@@ -62,6 +62,7 @@ struct YearReviewView: View {
                     YearReviewCard(review: review, year: year)
                         .frame(maxWidth: 360)
                         .shadow(color: .black.opacity(0.15), radius: 18, y: 8)
+                        .accessibilityElement(children: .combine)
 
                     if let image, review?.isEmpty == false {
                         ShareLink(
@@ -69,14 +70,11 @@ struct YearReviewView: View {
                             preview: SharePreview("Mon année \(year) avec HabitFlow", image: image)
                         ) {
                             Label("Partager mon année", systemImage: "square.and.arrow.up")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: 54)
-                                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
+                        .buttonStyle(.primary)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.l)
             }
             .background(Design.background.ignoresSafeArea())
             .navigationTitle("Ton année")
@@ -114,7 +112,7 @@ struct YearReviewCard: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Mon année")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.hfLabel)
                     .foregroundStyle(.white.opacity(0.8))
                 Text(String(year))
                     .font(.system(size: 44, weight: .heavy, design: .rounded))
@@ -124,12 +122,12 @@ struct YearReviewCard: View {
             if let review, !review.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(review.completions)")
-                        .font(.system(size: 64, weight: .bold, design: .rounded))
+                        .font(.hfHero)
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ShareCard.accent)
                         .minimumScaleFactor(0.6)
                     Text("habitudes validées · \(review.successPercentage) % de réussite")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .foregroundStyle(.white.opacity(0.85))
                 }
 
@@ -160,37 +158,25 @@ struct YearReviewCard: View {
             }
 
             Text("HabitFlow")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.7))
+                .font(.hfCaption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: "#1F3A5F"), Color(hex: "#3E9C7A"), Color(hex: "#E0A33C")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
-        )
-        .environment(\.colorScheme, .dark)
+        .shareCardBackground()
     }
 
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value)
-                .font(.title2.weight(.bold))
+                .font(.hfMetric)
                 .monospacedDigit()
                 .foregroundStyle(.white)
             Text(label)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
+                .font(.hfCaption)
+                .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shareCardTile()
     }
 
     private func line(_ symbol: String, _ text: String) -> some View {
@@ -199,6 +185,7 @@ struct YearReviewCard: View {
                 .lineLimit(2)
         } icon: {
             Image(systemName: symbol)
+                .foregroundStyle(ShareCard.accent)
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(.white)

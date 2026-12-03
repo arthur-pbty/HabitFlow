@@ -31,22 +31,22 @@ struct MonthlySummaryView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
+            VStack(spacing: Spacing.l) {
                 HStack {
                     Button {
                         monthOffset -= 1
                     } label: {
-                        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        ToolbarIcon(systemName: "chevron.left")
                     }
                     .accessibilityLabel("Mois précédent")
                     Spacer()
                     Text(AppFormatters.monthYear(referenceDate).capitalized)
-                        .font(.headline)
+                        .font(.hfCardTitle)
                     Spacer()
                     Button {
                         monthOffset += 1
                     } label: {
-                        Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        ToolbarIcon(systemName: "chevron.right")
                     }
                     .disabled(monthOffset >= 0)
                     .accessibilityLabel("Mois suivant")
@@ -55,6 +55,7 @@ struct MonthlySummaryView: View {
                 card
                     .frame(maxWidth: 360)
                     .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                    .accessibilityElement(children: .combine)
 
                 Spacer(minLength: 0)
 
@@ -64,14 +65,11 @@ struct MonthlySummaryView: View {
                         preview: SharePreview("Mon mois avec HabitFlow", image: image)
                     ) {
                         Label("Partager l'image", systemImage: "square.and.arrow.up")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 54)
-                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
+                    .buttonStyle(.primary)
                 }
             }
-            .padding(20)
+            .padding(Spacing.l)
             .background(Design.background.ignoresSafeArea())
             .navigationTitle("Résumé du mois")
             .navigationBarTitleDisplayMode(.inline)
@@ -112,10 +110,10 @@ struct MonthlySummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Mon mois")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.hfLabel)
                         .foregroundStyle(.white.opacity(0.8))
                     Text(month)
                         .font(.title.weight(.bold))
@@ -123,16 +121,16 @@ struct MonthlySummaryCard: View {
                 }
                 Spacer()
                 Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: 30))
+                    .foregroundStyle(ShareCard.accent)
             }
 
             if let report, !report.isEmpty {
                 Text("\(report.current.percentage) %")
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.hfHero)
+                    .foregroundStyle(ShareCard.accent)
                     + Text(" de réussite")
-                    .font(.title3.weight(.semibold))
+                    .font(.hfSectionTitle)
                     .foregroundStyle(.white.opacity(0.85))
 
                 HStack(spacing: 10) {
@@ -164,35 +162,24 @@ struct MonthlySummaryCard: View {
             }
 
             Text("HabitFlow")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.7))
+                .font(.hfCaption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.6))
         }
-        .padding(22)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: "#4A6CF7"), Color(hex: "#8E4AF7")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-        )
-        .environment(\.colorScheme, .dark)
+        .shareCardBackground()
     }
 
     private func metric(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value)
-                .font(.title2.weight(.bold))
+                .font(.hfMetric)
                 .monospacedDigit()
                 .foregroundStyle(.white)
             Text(label)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
+                .font(.hfCaption)
+                .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shareCardTile()
     }
 }

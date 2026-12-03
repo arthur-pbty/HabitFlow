@@ -38,14 +38,14 @@ struct MonthComparisonSection: View {
                     }
                     if comparison.rows.count > Self.collapsedCount {
                         Button(showsAll ? "Afficher moins" : "Tout afficher (\(comparison.rows.count))") {
-                            withAnimation(.snappy(duration: 0.25)) { showsAll.toggle() }
+                            Motion.animate(Motion.quick) { showsAll.toggle() }
                         }
                         .font(.subheadline.weight(.medium))
                     }
                 }
 
                 Text("Taux de réussite : validations sur occasions prévues. Le mois en cours est compté jusqu'à aujourd'hui.")
-                    .font(.caption2)
+                    .font(.hfFootnote)
                     .foregroundStyle(.secondary)
             }
             .cardBackground()
@@ -59,7 +59,7 @@ struct MonthComparisonSection: View {
                 .monospacedDigit()
                 .foregroundStyle(emphasized ? Color.primary : Color.secondary)
             Text(title.capitalized)
-                .font(.caption)
+                .font(.hfCaption)
                 .foregroundStyle(.secondary)
         }
     }
@@ -67,14 +67,14 @@ struct MonthComparisonSection: View {
     private func rowView(_ row: MonthComparison.Row) -> some View {
         HStack(spacing: 8) {
             Text(row.name)
-                .font(.subheadline)
+                .font(.hfSupporting)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Text(rate(row.previous))
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
             Image(systemName: "arrow.right")
-                .font(.caption2)
+                .font(.hfFootnote)
                 .foregroundStyle(.tertiary)
             Text(rate(row.current))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -83,7 +83,7 @@ struct MonthComparisonSection: View {
                     DeltaBadge(delta: delta, compact: true)
                 } else {
                     Text("nouveau")
-                        .font(.caption2)
+                        .font(.hfFootnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -120,8 +120,8 @@ struct DeltaBadge: View {
     var compact = false
 
     private var tint: Color {
-        if delta > 0 { return .green }
-        if delta < 0 { return .orange }
+        if delta > 0 { return Palette.success }
+        if delta < 0 { return Palette.warning }
         return .secondary
     }
 
