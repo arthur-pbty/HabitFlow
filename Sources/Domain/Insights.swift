@@ -44,7 +44,9 @@ struct InsightsEngine: Sendable {
     private func days(endingAt now: Date) -> [Date] {
         let today = calendar.startOfDay(for: now)
         // Aujourd'hui n'est pas terminé : on s'arrête à hier.
-        return (1...windowDays).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        return (1...windowDays).compactMap { offset in
+            calendar.date(byAdding: .day, value: -offset, to: today).map { calendar.startOfDay(for: $0) }
+        }
     }
 
     private func isDayBased(_ habit: HabitSnapshot) -> Bool {
@@ -90,13 +92,14 @@ struct InsightsEngine: Sendable {
 
     func weekendGap(habits: [HabitSnapshot], now: Date) -> Insight? {
         let engine = SchedulingEngine(calendar: calendar)
+        let today = calendar.startOfDay(for: now)
         let window = days(endingAt: now)
         var best: (name: String, week: Int, weekend: Int, gap: Int)?
         for habit in habits where isDayBased(habit) {
             var weekDue = 0, weekDone = 0, endDue = 0, endDone = 0
-            for day in window where engine.isDue(habit, on: day, now: now) {
+            for day in window where engine.isDue(habit, normalizedDay: day, today: today) {
                 let weekday = calendar.component(.weekday, from: day)
-                let done = habit.isCompleted(on: day, calendar: calendar)
+                let done = habit.isCompleted(normalizedDay: day)
                 if weekday == 1 || weekday == 7 {
                     endDue += 1; if done { endDone += 1 }
                 } else {
@@ -120,13 +123,14 @@ struct InsightsEngine: Sendable {
 
     func bestWeekday(habits: [HabitSnapshot], now: Date) -> Insight? {
         let engine = SchedulingEngine(calendar: calendar)
+        let today = calendar.startOfDay(for: now)
         var due: [Int: Int] = [:]
         var done: [Int: Int] = [:]
         for day in days(endingAt: now) {
             let weekday = calendar.component(.weekday, from: day)
-            for habit in habits where isDayBased(habit) && engine.isDue(habit, on: day, now: now) {
+            for habit in habits where isDayBased(habit) && engine.isDue(habit, normalizedDay: day, today: today) {
                 due[weekday, default: 0] += 1
-                if habit.isCompleted(on: day, calendar: calendar) { done[weekday, default: 0] += 1 }
+                if habit.isCompleted(normalizedDay: day) { done[weekday, default: 0] += 1 }
             }
         }
         let rates = due.compactMap { weekday, count -> (Int, Int)? in

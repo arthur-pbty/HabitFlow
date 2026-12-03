@@ -471,7 +471,7 @@ struct HabitFlowPersistenceTests {
         try store.context.save()
         let service = HabitService(context: store.context)
 
-        try service.syncQuitHabits([habit])
+        try service.syncAutoValidatedHabits([habit])
         #expect(habit.isCompleted(on: .now))
         #expect(habit.isCompleted(on: day(daysAgo: 3)))
         #expect(habit.quitDays() >= 3)
@@ -481,7 +481,7 @@ struct HabitFlowPersistenceTests {
         #expect(habit.quitDays() == 0)
         #expect(habit.quitBestDays() >= 3)
 
-        try service.syncQuitHabits([habit])
+        try service.syncAutoValidatedHabits([habit])
         #expect(!habit.isCompleted(on: .now))
     }
 
@@ -493,7 +493,7 @@ struct HabitFlowPersistenceTests {
         try store.context.save()
         let service = HabitService(context: store.context)
 
-        try service.syncQuitHabits([habit])
+        try service.syncAutoValidatedHabits([habit])
         #expect(habit.isCompleted(on: .now))
         #expect(try service.addLimitQuantity(2, for: habit))
         #expect(habit.isCompleted(on: .now))

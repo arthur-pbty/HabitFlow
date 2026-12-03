@@ -47,6 +47,8 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     var isTimer: Bool { mode == "timer" }
     var isWorkout: Bool { mode == "workout" }
     var isLimit: Bool { mode == "limit" }
+    /// Les instantanés d'avant 1.4.0 n'ont pas de mode : validation simple.
+    var isSimple: Bool { mode == nil || mode == "simple" }
 
     /// Copie marquée comme validée ou non, utilisée pour l'affichage
     /// immédiat après un appui sur le widget.
@@ -57,7 +59,10 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
             symbolName: symbolName,
             letterIcon: letterIcon,
             colorHex: colorHex,
-            isCompleted: isQuantity || isTimer || isWorkout || isLimit ? isCompleted : !isCompleted,
+            // Seule une habitude simple bascule d'un appui ; les autres
+            // modes progressent (quantité, séance, minuteur) ou ne se
+            // décochent jamais depuis le widget (« à arrêter », « limite »).
+            isCompleted: isSimple ? !isCompleted : isCompleted,
             detail: detail,
             mode: mode,
             progress: progress,

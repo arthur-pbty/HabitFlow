@@ -7,6 +7,14 @@ import SwiftData
 /// - le dossier « HabitFlow > Sauvegardes » de l'app Fichiers, toujours ;
 /// - un dossier choisi par l'utilisateur (par exemple « Sur mon iPhone »),
 ///   qui survit à une suppression de l'app ou à une signature expirée.
+enum AutoBackupError: LocalizedError {
+    case storeUnavailable
+
+    var errorDescription: String? {
+        "Vos données n'ont pas pu être ouvertes. Pour ne rien écraser, aucune sauvegarde n'est écrite ni restaurée pendant cette session : fermez complètement l'app puis rouvrez-la."
+    }
+}
+
 @MainActor
 enum AutoBackupService {
     private static let enabledKey = "habitflow.autoBackup.enabled"
@@ -59,7 +67,10 @@ enum AutoBackupService {
 
     /// Lance la sauvegarde si elle est activée et qu'une semaine est passée.
     static func runIfDue(context: ModelContext, preferences: PreferencesStore, now: Date = .now) {
-        guard isEnabled, AutoBackupPolicy.isDue(lastBackup: lastBackup, now: now) else { return }
+        guard isEnabled,
+              !AppEnvironment.shared.isUsingFallbackStore,
+              AutoBackupPolicy.isDue(lastBackup: lastBackup, now: now)
+        else { return }
         try? backupNow(context: context, preferences: preferences, now: now)
     }
 
@@ -68,6 +79,11 @@ enum AutoBackupService {
     /// - Returns: le nombre de destinations écrites.
     @discardableResult
     static func backupNow(context: ModelContext, preferences: PreferencesStore, now: Date = .now) throws -> Int {
+        // Une sauvegarde du stockage de secours (vide) remplacerait une
+        // sauvegarde réelle lors du nettoyage des anciennes copies.
+        guard !AppEnvironment.shared.isUsingFallbackStore else {
+            throw AutoBackupError.storeUnavailable
+        }
         let backup = try BackupService.makeBackup(context: context, preferences: preferences)
         let data = try BackupService.encode(backup)
         let filename = AutoBackupPolicy.filename(for: now)

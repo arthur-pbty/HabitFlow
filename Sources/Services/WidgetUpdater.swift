@@ -33,7 +33,8 @@ enum WidgetUpdater {
             )
         }
         let completed = due.filter { $0.isCompleted(on: now, calendar: calendar) }.count
-        let aggregate = StatisticsCalculator(calendar: calendar).aggregate(active.map(\.snapshot), now: now)
+        // Seules les séries sont affichées : pas besoin des statistiques agrégées.
+        let streaks = StatisticsCalculator(calendar: calendar).globalStreaks(habits: active.map(\.snapshot), now: now)
 
         return WidgetSnapshot(
             generatedAt: now,
@@ -42,8 +43,8 @@ enum WidgetUpdater {
             due: due.count,
             habits: entries,
             week: weekSummary(for: active, now: now, calendar: calendar),
-            streak: aggregate.currentStreak,
-            bestStreak: aggregate.bestStreak,
+            streak: streaks.current,
+            bestStreak: streaks.best,
             workout: workoutSummary(for: due, now: now, calendar: calendar)
         )
     }

@@ -20,25 +20,17 @@ struct DashboardView: View {
         habits.filter { !$0.isPaused }
     }
 
+    /// Habitudes prévues aujourd'hui. Chaque `isDue` reconstruit l'instantané
+    /// de l'habitude : le corps de la vue l'appelle une seule fois par rendu
+    /// et transmet le résultat aux sous-vues.
     private var dueHabits: [Habit] {
         activeHabits.filter { $0.isDue(on: now, now: now) }
     }
 
-    private var completedCount: Int {
-        dueHabits.filter { $0.isCompleted(on: now) }.count
-    }
-
-    private var progress: Double {
-        guard !dueHabits.isEmpty else { return 0 }
-        return Double(completedCount) / Double(dueHabits.count)
-    }
-
-    private var aggregate: AggregateStatistics {
-        StatisticsCalculator().aggregate(activeHabits.map(\.snapshot), now: now)
-    }
-
-    private var isDayComplete: Bool {
-        !dueHabits.isEmpty && completedCount == dueHabits.count
+    /// Série globale en cours. Seule la série est affichée : inutile de
+    /// calculer toutes les statistiques agrégées.
+    private var currentStreak: Int {
+        StatisticsCalculator().globalStreaks(habits: activeHabits.map(\.snapshot), now: now).current
     }
 
     /// Catégories réellement utilisées, pour les filtres.
@@ -59,22 +51,18 @@ struct DashboardView: View {
     }
 
     /// Habitudes du jour après filtre de catégorie.
-    private var visibleDueHabits: [Habit] {
-        guard let selectedCategory else { return dueHabits }
-        return dueHabits.filter { $0.category == selectedCategory }
+    private func visibleHabits(among due: [Habit]) -> [Habit] {
+        guard let selectedCategory else { return due }
+        return due.filter { $0.category == selectedCategory }
     }
 
     /// Groupes par moment de la journée, le moment en cours d'abord.
-    private var momentGroups: [MomentGroup] {
+    private func momentGroups(of visible: [Habit]) -> [MomentGroup] {
         let hour = Calendar.habitFlow.component(.hour, from: now)
         return TimeOfDay.displayOrder(currentHour: hour).compactMap { moment in
-            let habits = visibleDueHabits.filter { $0.timeOfDay == moment }
+            let habits = visible.filter { $0.timeOfDay == moment }
             return habits.isEmpty ? nil : MomentGroup(moment: moment, habits: habits)
         }
-    }
-
-    private var groupsByMoment: Bool {
-        visibleDueHabits.contains { $0.timeOfDay != .anytime }
     }
 
     var body: some View {
@@ -90,8 +78,9 @@ struct DashboardView: View {
                         showingEditor = true
                     }
                 } else {
-                    summaryBar
-                    todaySection
+                    let due = dueHabits
+                    summaryBar(due: due)
+                    todaySection(due: due)
                 }
             }
             .padding(.horizontal, Design.horizontalPadding)
@@ -173,8 +162,13 @@ struct DashboardView: View {
     // MARK: - Sous-vues
 
     /// Une seule ligne : date, avancement du jour et série.
-    private var summaryBar: some View {
-        HStack(spacing: 14) {
+    private func summaryBar(due dueHabits: [Habit]) -> some View {
+        let completedCount = dueHabits.filter { $0.isCompleted(on: now) }.count
+        let progress = dueHabits.isEmpty ? 0 : Double(completedCount) / Double(dueHabits.count)
+        let isDayComplete = !dueHabits.isEmpty && completedCount == dueHabits.count
+        let streak = currentStreak
+
+        return HStack(spacing: 14) {
             ProgressRing(progress: progress, size: 40, lineWidth: 5)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -193,19 +187,22 @@ struct DashboardView: View {
 
             Spacer(minLength: 8)
 
-            if aggregate.currentStreak > 0 {
-                Label("\(aggregate.currentStreak)", systemImage: "flame.fill")
+            if streak > 0 {
+                Label("\(streak)", systemImage: "flame.fill")
                     .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(.orange)
-                    .accessibilityLabel("Série de \(aggregate.currentStreak) jours")
+                    .accessibilityLabel("Série de \(streak) jours")
             }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var todaySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func todaySection(due dueHabits: [Habit]) -> some View {
+        let visibleDueHabits = visibleHabits(among: dueHabits)
+        let groupsByMoment = visibleDueHabits.contains { $0.timeOfDay != .anytime }
+
+        return VStack(alignment: .leading, spacing: 12) {
             if dueHabits.isEmpty {
                 EmptyStateView(
                     symbol: "moon.stars",
@@ -224,7 +221,7 @@ struct DashboardView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .cardBackground()
                 } else if groupsByMoment {
-                    ForEach(momentGroups) { group in
+                    ForEach(momentGroups(of: visibleDueHabits)) { group in
                         VStack(alignment: .leading, spacing: 8) {
                             Label(group.moment.title, systemImage: group.moment.symbolName)
                                 .font(.footnote.weight(.semibold))

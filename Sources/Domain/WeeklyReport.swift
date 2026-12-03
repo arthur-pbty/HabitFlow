@@ -120,11 +120,11 @@ struct WeeklyReportBuilder: Sendable {
             }
             let start = calendar.startOfDay(for: day)
             guard start <= today else { break }
-            if habits.contains(where: { $0.completionCount(on: start, calendar: calendar) > 0 }) {
+            if habits.contains(where: { $0.completionCount(normalizedDay: start) > 0 }) {
                 active += 1
             }
-            let due = habits.filter { engine.isDue($0, on: start, now: now) }
-            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(on: start, calendar: calendar) }) {
+            let due = habits.filter { engine.isDue($0, normalizedDay: start, today: today) }
+            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(normalizedDay: start) }) {
                 perfect += 1
             }
         }

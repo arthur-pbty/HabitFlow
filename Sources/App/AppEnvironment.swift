@@ -12,7 +12,13 @@ final class AppEnvironment {
 
     let container: ModelContainer
 
+    /// Vrai si la base sur disque n'a pas pu être ouverte : l'app affiche
+    /// alors un stockage vide en mémoire, qui ne doit rien écraser.
+    let isUsingFallbackStore: Bool
+
     private init() {
-        container = ModelContainerFactory.makeWithFallback()
+        let loaded = ModelContainerFactory.makeWithFallback()
+        container = loaded.container
+        isUsingFallbackStore = loaded.isUsingFallbackStore
     }
 }

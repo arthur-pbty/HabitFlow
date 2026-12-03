@@ -31,7 +31,7 @@ struct HabitEditorView: View {
                 }
                 identitySection
                 typeSection
-                if model.completionMode != .quit && model.completionMode != .limit {
+                if !model.completionMode.forcesDailyFrequency {
                     frequencySection
                 }
                 reminderSection
@@ -469,7 +469,7 @@ struct HabitEditorView: View {
             }
 
             if (model.frequency == .daily || model.frequency == .specificDays),
-               model.completionMode != .workout {
+               !model.completionMode.hasSingleDailyValidation {
                 Stepper(
                     model.dailyTarget > 1
                         ? "\(model.dailyTarget) fois par jour"

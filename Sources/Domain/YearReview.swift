@@ -64,7 +64,8 @@ struct YearReviewBuilder: Sendable {
         var longest = 0
         var day = interval.start
         while day < interval.end, day <= today {
-            let active = habits.contains { $0.completionCount(on: day, calendar: calendar) > 0 }
+            let normalized = calendar.startOfDay(for: day)
+            let active = habits.contains { $0.completionCount(normalizedDay: normalized) > 0 }
             if active {
                 activeDays += 1
                 run += 1
@@ -72,8 +73,8 @@ struct YearReviewBuilder: Sendable {
             } else {
                 run = 0
             }
-            let due = habits.filter { engine.isDue($0, on: day, now: now) }
-            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(on: day, calendar: calendar) }) {
+            let due = habits.filter { engine.isDue($0, normalizedDay: normalized, today: today) }
+            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(normalizedDay: normalized) }) {
                 perfectDays += 1
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }

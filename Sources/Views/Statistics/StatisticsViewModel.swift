@@ -26,6 +26,8 @@ final class StatisticsViewModel {
     var annual: ProgressSummary = .init()
     var bestWeekday: WeekdaySuccess?
     var habitRows: [HabitStatRow] = []
+    /// Constats, calculés au rafraîchissement plutôt qu'à chaque rendu.
+    var insights: [Insight] = []
     var chartDays = 7
     var lastRefresh = Date.now
 
@@ -41,6 +43,7 @@ final class StatisticsViewModel {
         weekdaySuccess = calculator.weekdaySuccess(for: snapshots, days: chartDays, now: now)
 
         annualActivity = calculator.dailyActivity(for: snapshots, days: 365, now: now)
+        insights = Self.insights(for: habits.filter { !$0.isPaused }, now: now)
         let annualCompleted = monthlyActivity.reduce(0) { $0 + $1.completed }
         let annualExpected = monthlyActivity.reduce(0) { $0 + $1.expected }
         annual = ProgressSummary(completed: annualCompleted, expected: annualExpected)
@@ -69,5 +72,24 @@ final class StatisticsViewModel {
                 }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
+    }
+
+    private static func insights(for active: [Habit], now: Date) -> [Insight] {
+        let calendar = Calendar.habitFlow
+        let completions = active.flatMap(\.completions)
+        var moodSums: [Date: (total: Int, count: Int)] = [:]
+        for completion in completions {
+            guard let mood = completion.mood else { continue }
+            let day = calendar.startOfDay(for: completion.day)
+            let current = moodSums[day] ?? (0, 0)
+            moodSums[day] = (current.total + mood.rawValue, current.count + 1)
+        }
+        let moods = moodSums.mapValues { Double($0.total) / Double(max($0.count, 1)) }
+        return InsightsEngine(calendar: calendar).insights(
+            habits: active.map(\.snapshot),
+            completionTimes: completions.map(\.createdAt),
+            dayMoods: moods,
+            now: now
+        )
     }
 }

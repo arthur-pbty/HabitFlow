@@ -156,8 +156,9 @@ struct AchievementCalculator: Sendable {
         var guardCounter = 0
 
         while cursor <= today, guardCounter < 3_660 {
-            let due = habits.filter { engine.isDue($0, on: cursor, now: now) }
-            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(on: cursor, calendar: calendar) }) {
+            let day = calendar.startOfDay(for: cursor)
+            let due = habits.filter { engine.isDue($0, normalizedDay: day, today: today) }
+            if !due.isEmpty, due.allSatisfy({ $0.isCompleted(normalizedDay: day) }) {
                 count += 1
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }

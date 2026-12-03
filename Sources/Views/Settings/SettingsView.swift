@@ -656,6 +656,12 @@ struct SettingsView: View {
     }
 
     private func restore(_ backup: HabitFlowBackup) {
+        // En stockage de secours, la restauration ne serait écrite qu'en
+        // mémoire et disparaîtrait à la fermeture.
+        guard !AppEnvironment.shared.isUsingFallbackStore else {
+            activeAlert = .error(AutoBackupError.storeUnavailable.localizedDescription)
+            return
+        }
         Task { @MainActor in
             await NotificationService.shared.cancelAll()
             do {

@@ -30,6 +30,27 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
         }
     }
 
+    /// La journée se valide sans action de l'utilisateur (« à arrêter »,
+    /// « limite ») : l'app complète les jours passés à l'ouverture.
+    var isAutoValidated: Bool {
+        self == .quit || self == .limit
+    }
+
+    /// La progression du jour est une quantité (objectif ou plafond).
+    var tracksQuantity: Bool {
+        self == .quantity || self == .limit
+    }
+
+    /// Une seule validation par jour, quelle que soit la fréquence choisie.
+    var hasSingleDailyValidation: Bool {
+        self == .workout || self == .quit || self == .limit
+    }
+
+    /// La fréquence est toujours quotidienne : chaque jour compte.
+    var forcesDailyFrequency: Bool {
+        isAutoValidated
+    }
+
     var explanation: String {
         switch self {
         case .simple:
@@ -93,6 +114,13 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
     /// Temps cumulé par jour, utilisé par le minuteur.
     let timerSeconds: [Date: Int]
 
+    /// Jours de validation triés et cumul de leurs validations
+    /// (`cumulativeCounts[i]` = total des `i` premiers jours). Permettent de
+    /// compter une période par recherche dichotomique au lieu de parcourir
+    /// tout l'historique : les calculs journaliers restent linéaires.
+    private let sortedDays: [Date]
+    private let cumulativeCounts: [Int]
+
     init(
         id: UUID = UUID(),
         name: String = "Habitude",
@@ -130,16 +158,24 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
         self.vacations = vacations
         self.timerSeconds = timerSeconds
 
+        let counts: [Date: Int]
         if let completionCounts {
-            let filtered = completionCounts.filter { $0.value > 0 }
-            self.completionCounts = filtered
-            self.completions = Set(filtered.keys)
+            counts = completionCounts.filter { $0.value > 0 }
+            self.completions = Set(counts.keys)
         } else {
+            counts = Dictionary(uniqueKeysWithValues: completions.map { ($0, 1) })
             self.completions = completions
-            self.completionCounts = Dictionary(
-                uniqueKeysWithValues: completions.map { ($0, 1) }
-            )
         }
+        self.completionCounts = counts
+
+        let ordered = counts.sorted { $0.key < $1.key }
+        self.sortedDays = ordered.map(\.key)
+        var cumulative = [0]
+        cumulative.reserveCapacity(ordered.count + 1)
+        for entry in ordered {
+            cumulative.append(cumulative[cumulative.count - 1] + entry.value)
+        }
+        self.cumulativeCounts = cumulative
     }
 
     var isPaused: Bool { pausedAt != nil }
@@ -188,25 +224,69 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
 
     /// Indique si un jour est volontairement exclu des occasions prévues.
     func isExcluded(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
-        let day = calendar.startOfDay(for: date)
+        isExcluded(normalizedDay: calendar.startOfDay(for: date))
+    }
+
+    /// Variante sans normalisation, pour les boucles journalières :
+    /// `day` doit déjà être un début de journée.
+    func isExcluded(normalizedDay day: Date) -> Bool {
         if excludedDays.contains(day) { return true }
-        return vacations.contains { $0.contains(day, calendar: calendar) }
+        return vacations.contains { $0.contains(normalizedDay: day) }
     }
 
     /// Nombre de validations enregistrées pour une journée.
     func completionCount(on date: Date, calendar: Calendar = .habitFlow) -> Int {
-        let day = calendar.startOfDay(for: date)
-        return max(0, completionCounts[day] ?? (completions.contains(day) ? 1 : 0))
+        completionCount(normalizedDay: calendar.startOfDay(for: date))
     }
 
-    /// Nombre de validations comprises dans un intervalle.
+    /// Variante sans normalisation : `day` doit être un début de journée.
+    func completionCount(normalizedDay day: Date) -> Int {
+        completionCounts[day] ?? 0
+    }
+
+    /// Nombre de validations comprises dans un intervalle (fin exclue).
     func completionCount(in interval: DateInterval) -> Int {
-        completionCounts.reduce(0) { partial, entry in
-            guard entry.key >= interval.start, entry.key < interval.end else {
-                return partial
-            }
-            return partial + max(0, entry.value)
+        validations(from: lowerBound(of: interval.start), upTo: lowerBound(of: interval.end))
+    }
+
+    /// Nombre de validations entre deux jours, bornes incluses.
+    func completionCount(fromDay first: Date, throughDay last: Date) -> Int {
+        guard first <= last else { return 0 }
+        return validations(from: lowerBound(of: first), upTo: upperBound(of: last))
+    }
+
+    /// Validations des jours `day` tels que `first <= day < limit` et
+    /// `day <= last`.
+    func completionCount(fromDay first: Date, before limit: Date, throughDay last: Date) -> Int {
+        validations(from: lowerBound(of: first), upTo: min(lowerBound(of: limit), upperBound(of: last)))
+    }
+
+    /// Validations des jours d'indices `start..<end` dans `sortedDays`.
+    private func validations(from start: Int, upTo end: Int) -> Int {
+        guard end > start else { return 0 }
+        return cumulativeCounts[end] - cumulativeCounts[start]
+    }
+
+    /// Indice du premier jour `>= date`.
+    private func lowerBound(of date: Date) -> Int {
+        var low = 0
+        var high = sortedDays.count
+        while low < high {
+            let middle = (low + high) / 2
+            if sortedDays[middle] < date { low = middle + 1 } else { high = middle }
         }
+        return low
+    }
+
+    /// Indice du premier jour `> date`.
+    private func upperBound(of date: Date) -> Int {
+        var low = 0
+        var high = sortedDays.count
+        while low < high {
+            let middle = (low + high) / 2
+            if sortedDays[middle] <= date { low = middle + 1 } else { high = middle }
+        }
+        return low
     }
 
     /// Début du cycle de plusieurs semaines contenant une date.
@@ -270,10 +350,13 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
     /// Pour une fréquence à objectif de période, une seule validation suffit à
     /// marquer la journée comme active : l'objectif reste évalué sur la période.
     func isCompleted(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
-        if frequency.usesPeriodTarget {
-            return completionCount(on: date, calendar: calendar) > 0
-        }
-        return completionCount(on: date, calendar: calendar) >= clampedDailyTarget
+        isCompleted(normalizedDay: calendar.startOfDay(for: date))
+    }
+
+    /// Variante sans normalisation : `day` doit être un début de journée.
+    func isCompleted(normalizedDay day: Date) -> Bool {
+        let count = completionCount(normalizedDay: day)
+        return frequency.usesPeriodTarget ? count > 0 : count >= clampedDailyTarget
     }
 
     /// Indique si l'objectif de la période est atteint.
@@ -283,9 +366,6 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
 
     /// Nombre total de validations jusqu'à une date incluse.
     func totalCompletions(through date: Date) -> Int {
-        completionCounts.reduce(0) { partial, entry in
-            guard entry.key <= date else { return partial }
-            return partial + max(0, entry.value)
-        }
+        validations(from: 0, upTo: upperBound(of: date))
     }
 }

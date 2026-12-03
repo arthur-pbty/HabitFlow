@@ -152,27 +152,9 @@ struct StatisticsView: View {
 
     // MARK: - Constats
 
-    private var insights: [Insight] {
-        let active = habits.filter { !$0.isPaused }
-        let completions = active.flatMap(\.completions)
-        var moodSums: [Date: (total: Int, count: Int)] = [:]
-        for completion in completions {
-            guard let mood = completion.mood else { continue }
-            let day = calendar.startOfDay(for: completion.day)
-            let current = moodSums[day] ?? (0, 0)
-            moodSums[day] = (current.total + mood.rawValue, current.count + 1)
-        }
-        let moods = moodSums.mapValues { Double($0.total) / Double(max($0.count, 1)) }
-        return InsightsEngine(calendar: calendar).insights(
-            habits: active.map(\.snapshot),
-            completionTimes: completions.map(\.createdAt),
-            dayMoods: moods
-        )
-    }
-
     @ViewBuilder
     private var insightsSection: some View {
-        let items = insights
+        let items = model.insights
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Constats")

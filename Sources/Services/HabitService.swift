@@ -499,11 +499,11 @@ struct HabitService {
     /// Valide automatiquement chaque journée sans rechute des habitudes
     /// « à arrêter », et chaque journée sous la limite des habitudes
     /// « limite », jusqu'à aujourd'hui inclus.
-    func syncQuitHabits(_ habits: [Habit], now: Date = .now) throws {
+    func syncAutoValidatedHabits(_ habits: [Habit], now: Date = .now) throws {
         let engine = SchedulingEngine(calendar: calendar)
         let today = calendar.startOfDay(for: now)
         var changed = false
-        for habit in habits where (habit.completionMode == .quit || habit.completionMode == .limit) && !habit.isPaused {
+        for habit in habits where habit.completionMode.isAutoValidated && !habit.isPaused {
             let snapshot = habit.snapshot
             var relapseDays = Set(habit.quitRelapses.map { calendar.startOfDay(for: $0) })
             if habit.completionMode == .limit {

@@ -17,8 +17,17 @@ struct SchedulingEngine: Sendable {
     ///   attendu après validation afin que la progression quotidienne ne
     ///   change pas de dénominateur en cours de journée.
     func isDue(_ habit: HabitSnapshot, on date: Date, now: Date = .now) -> Bool {
-        let day = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: now)
+        isDue(
+            habit,
+            normalizedDay: calendar.startOfDay(for: date),
+            today: calendar.startOfDay(for: now)
+        )
+    }
+
+    /// Variante pour les boucles journalières : `day` et `today` doivent
+    /// déjà être des débuts de journée, ce qui évite de les renormaliser
+    /// pour chaque habitude.
+    func isDue(_ habit: HabitSnapshot, normalizedDay day: Date, today: Date) -> Bool {
         let start = calendar.startOfDay(for: habit.createdAt)
 
         guard day >= start, day <= today else { return false }
@@ -29,7 +38,7 @@ struct SchedulingEngine: Sendable {
 
         // Les exceptions et les vacances suspendent l'habitude sans casser
         // les séries.
-        if habit.isExcluded(on: day, calendar: calendar) { return false }
+        if habit.isExcluded(normalizedDay: day) { return false }
 
         if let pausedAt = habit.pausedAt {
             let pauseDay = calendar.startOfDay(for: pausedAt)
@@ -79,10 +88,7 @@ struct SchedulingEngine: Sendable {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         let start = calendar.startOfDay(for: interval.start)
         let end = calendar.startOfDay(for: interval.end)
-        return habit.completionCounts.reduce(0) { partial, entry in
-            guard entry.key >= start, entry.key < end else { return partial }
-            return partial + max(0, entry.value)
-        }
+        return habit.completionCount(in: DateInterval(start: start, end: max(start, end)))
     }
 
     /// Nombre de validations de la semaine avant une journée donnée.
@@ -138,8 +144,12 @@ struct SchedulingEngine: Sendable {
         var guardCounter = 0
 
         while cursor <= last, guardCounter < 7_300 {
-            if isExpectedDay(habit, on: cursor), !habit.pausedDays.contains(cursor) {
-                result.append(cursor)
+            // Une seule normalisation par jour : là où minuit n'existe pas
+            // (changement d'heure à minuit), ajouter un jour peut donner
+            // 1 h du matin.
+            let day = calendar.startOfDay(for: cursor)
+            if isExpected(habit, normalizedDay: day) {
+                result.append(day)
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
             cursor = next
@@ -150,8 +160,11 @@ struct SchedulingEngine: Sendable {
 
     /// Version sans prise en compte de la date du jour, utile pour l'historique.
     func isExpectedDay(_ habit: HabitSnapshot, on date: Date) -> Bool {
-        let day = calendar.startOfDay(for: date)
-        if habit.isExcluded(on: day, calendar: calendar) { return false }
+        isExpected(habit, normalizedDay: calendar.startOfDay(for: date))
+    }
+
+    private func isExpected(_ habit: HabitSnapshot, normalizedDay day: Date) -> Bool {
+        if habit.isExcluded(normalizedDay: day) { return false }
         if habit.pausedDays.contains(day) { return false }
 
         switch habit.frequency {

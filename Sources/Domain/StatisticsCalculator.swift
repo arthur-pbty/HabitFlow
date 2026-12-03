@@ -198,7 +198,7 @@ struct StatisticsCalculator: Sendable {
 
         let target = habit.clampedDailyTarget
         let completedUnits = expectedDays.reduce(0) { partial, day in
-            partial + min(habit.completionCount(on: day, calendar: calendar), target)
+            partial + min(habit.completionCount(normalizedDay: day), target)
         }
         let opportunities = expectedDays.count * target
         let rate = opportunities > 0
@@ -208,7 +208,7 @@ struct StatisticsCalculator: Sendable {
 
         let graceToday = habit.pausedAt == nil && end == today
         let isDayComplete: (Date) -> Bool = { day in
-            habit.completionCount(on: day, calendar: calendar) >= target
+            habit.completionCount(normalizedDay: day) >= target
         }
 
         var current = 0
@@ -280,12 +280,7 @@ struct StatisticsCalculator: Sendable {
             let activeStart = max(cursor, created)
             let periodEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
 
-            let inPeriod = habit.completionCounts.reduce(0) { partial, entry in
-                guard entry.key >= activeStart, entry.key < next, entry.key <= end else {
-                    return partial
-                }
-                return partial + max(0, entry.value)
-            }
+            let inPeriod = habit.completionCount(fromDay: activeStart, before: next, throughDay: end)
             let successes = min(inPeriod, target)
 
             // La période est suspendue si elle contient un jour de pause, une
@@ -478,7 +473,7 @@ struct StatisticsCalculator: Sendable {
             let days = engine.expectedDays(for: habit, from: periodStart, through: periodEnd)
             let target = habit.clampedDailyTarget
             let completed = days.reduce(0) { partial, day in
-                partial + min(habit.completionCount(on: day, calendar: calendar), target)
+                partial + min(habit.completionCount(normalizedDay: day), target)
             }
             return ProgressSummary(completed: completed, expected: days.count * target)
         case .weekly, .everyNWeeks, .monthly:
@@ -523,12 +518,7 @@ struct StatisticsCalculator: Sendable {
                 let clippedStart = max(cursor, periodStart)
                 let clippedEnd = min(bucketEnd, periodEnd)
                 if clippedStart <= clippedEnd {
-                    let inPeriod = habit.completionCounts.reduce(0) { partial, entry in
-                        guard entry.key >= clippedStart, entry.key <= clippedEnd else {
-                            return partial
-                        }
-                        return partial + max(0, entry.value)
-                    }
+                    let inPeriod = habit.completionCount(fromDay: clippedStart, throughDay: clippedEnd)
                     expected += target
                     completed += min(inPeriod, target)
                 }
@@ -547,11 +537,10 @@ struct StatisticsCalculator: Sendable {
         let count = max(1, days)
 
         return (0..<count).reversed().compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let completed = habits.filter {
-                $0.isCompleted(on: day, calendar: calendar)
-            }.count
-            let expected = habits.filter { engine.isDue($0, on: day, now: now) }.count
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let day = calendar.startOfDay(for: date)
+            let completed = habits.filter { $0.isCompleted(normalizedDay: day) }.count
+            let expected = habits.filter { engine.isDue($0, normalizedDay: day, today: today) }.count
             return DayActivity(date: day, completed: completed, expected: expected)
         }
     }
@@ -595,14 +584,15 @@ struct StatisticsCalculator: Sendable {
         var expected: [Weekday: Int] = [:]
 
         for offset in 0..<count {
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else {
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else {
                 continue
             }
+            let day = calendar.startOfDay(for: date)
             let weekday = engine.weekday(for: day)
             for habit in habits {
-                guard engine.isDue(habit, on: day, now: now) else { continue }
+                guard engine.isDue(habit, normalizedDay: day, today: today) else { continue }
                 expected[weekday, default: 0] += 1
-                if habit.isCompleted(on: day, calendar: calendar) {
+                if habit.isCompleted(normalizedDay: day) {
                     completed[weekday, default: 0] += 1
                 }
             }

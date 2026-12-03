@@ -261,7 +261,7 @@ final class HabitEditorViewModel {
         habit.symbolName = symbolName
         habit.letterIcon = usesLetterIcon ? sanitizedLetter : ""
         habit.colorHex = colorHex
-        habit.frequency = completionMode == .quit || completionMode == .limit ? .daily : frequency
+        habit.frequency = completionMode.forcesDailyFrequency ? .daily : frequency
         habit.weekdays = weekdays
         switch frequency {
         case .weekly:
@@ -278,7 +278,7 @@ final class HabitEditorViewModel {
         )
         habit.vacations = vacations
         habit.completionMode = completionMode
-        habit.dailyTarget = [.workout, .quit, .limit].contains(completionMode)
+        habit.dailyTarget = completionMode.hasSingleDailyValidation
             ? 1
             : min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
         habit.timerGoalSeconds = min(

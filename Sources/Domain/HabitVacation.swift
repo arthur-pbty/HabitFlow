@@ -24,8 +24,12 @@ struct HabitVacation: Identifiable, Codable, Hashable, Sendable {
     }
 
     func contains(_ day: Date, calendar: Calendar = .habitFlow) -> Bool {
-        let normalized = calendar.startOfDay(for: day)
-        return normalized >= start && normalized <= end
+        contains(normalizedDay: calendar.startOfDay(for: day))
+    }
+
+    /// Variante sans normalisation : `day` doit être un début de journée.
+    func contains(normalizedDay day: Date) -> Bool {
+        day >= start && day <= end
     }
 
     func intersects(_ interval: DateInterval) -> Bool {
