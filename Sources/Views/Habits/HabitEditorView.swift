@@ -524,7 +524,13 @@ struct HabitEditorView: View {
 
                 Picker("Ensuite", selection: $model.nextHabitID) {
                     Text("Rien").tag(UUID?.none)
-                    ForEach(allHabits.filter { $0.id != model.originalHabit?.id && !$0.isPaused }) { other in
+                    // L'habitude déjà choisie reste proposée même en pause,
+                    // pour que la sélection corresponde toujours à une option.
+                    ForEach(
+                        allHabits.filter {
+                            $0.id != model.originalHabit?.id && (!$0.isPaused || $0.id == model.nextHabitID)
+                        }
+                    ) { other in
                         Text(other.name).tag(UUID?.some(other.id))
                     }
                 }

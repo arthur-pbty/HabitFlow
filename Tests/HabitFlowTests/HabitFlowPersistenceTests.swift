@@ -503,4 +503,44 @@ struct HabitFlowPersistenceTests {
         #expect(try service.addLimitQuantity(-1, for: habit))
         #expect(habit.isCompleted(on: .now))
     }
+
+    @Test("Supprimer l'habitude suivante d'un enchaînement arrête l'enchaînement")
+    func deletingChainTargetClearsLink() throws {
+        let store = try makeStore()
+        let target = Habit(name: "Étirements", createdAt: day(daysAgo: 3))
+        let first = Habit(name: "Course", createdAt: day(daysAgo: 3), nextHabitID: target.id)
+        store.context.insert(target)
+        store.context.insert(first)
+        try store.context.save()
+
+        try HabitService(context: store.context).delete(target)
+
+        #expect(first.nextHabitID == nil)
+        let remaining = try store.context.fetch(FetchDescriptor<Habit>())
+        #expect(remaining.map(\.name) == ["Course"])
+    }
+
+    @Test("Des vacances globales suspendent les habitudes actives, la fin anticipée les rétablit")
+    func globalVacation() throws {
+        let store = try makeStore()
+        let calendar = Calendar.habitFlow
+        let today = calendar.startOfDay(for: .now)
+        let returnDate = try #require(calendar.date(byAdding: .day, value: 3, to: today))
+        let active = Habit(name: "Lecture", createdAt: day(daysAgo: 5))
+        let paused = Habit(name: "Piano", createdAt: day(daysAgo: 5), pausedAt: day(daysAgo: 1))
+        store.context.insert(active)
+        store.context.insert(paused)
+        try store.context.save()
+        let service = HabitService(context: store.context)
+
+        try service.startVacation(for: [active, paused], until: returnDate)
+        #expect(active.isOnVacation(on: today))
+        #expect(active.isOnVacation(on: returnDate))
+        #expect(!active.isDue(on: .now))
+        #expect(paused.vacations.isEmpty)
+
+        try service.endVacation(for: [active, paused])
+        #expect(!active.isOnVacation(on: today))
+        #expect(active.isDue(on: .now))
+    }
 }

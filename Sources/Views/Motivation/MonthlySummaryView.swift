@@ -26,7 +26,7 @@ struct MonthlySummaryView: View {
     }
 
     private var streak: Int {
-        StatisticsCalculator().aggregate(habits.filter { !$0.isPaused }.map(\.snapshot)).currentStreak
+        StatisticsCalculator().globalStreaks(habits: habits.filter { !$0.isPaused }.map(\.snapshot)).current
     }
 
     var body: some View {

@@ -759,6 +759,11 @@ struct HabitService {
     // MARK: - Habitudes
 
     func delete(_ habit: Habit) throws {
+        // Les enchaînements qui menaient à cette habitude s'arrêtent là.
+        let deletedID = habit.id
+        for other in try context.fetch(FetchDescriptor<Habit>()) where other.nextHabitID == deletedID {
+            other.nextHabitID = nil
+        }
         context.delete(habit)
         try context.save()
     }

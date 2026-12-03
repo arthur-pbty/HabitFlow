@@ -972,7 +972,10 @@ struct HabitDetailView: View {
     // MARK: - Statistiques
 
     private var statisticsSection: some View {
-        HStack(spacing: 0) {
+        // Un seul calcul par rendu : chaque accès à `stats` reconstruit
+        // l'instantané et parcourt tout l'historique.
+        let stats = self.stats
+        return HStack(spacing: 0) {
             statColumn(value: "\(stats.currentStreak)", label: "Série", tint: .orange)
             Divider().frame(height: 34)
             statColumn(value: "\(stats.bestStreak)", label: "Record", tint: .primary)
@@ -1016,7 +1019,11 @@ struct HabitDetailView: View {
     // MARK: - Historique visuel
 
     private var heatmapSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // Instantané et jokers lus une seule fois pour toute la grille (jusqu'à
+        // 90 cases) : chacun parcourt l'historique ou décode du JSON.
+        let snapshot = habit.snapshot
+        let freezeDays = habit.freezeDays
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Dernières semaines")
                     .font(.title3.weight(.semibold))
@@ -1053,7 +1060,7 @@ struct HabitDetailView: View {
                     spacing: 6
                 ) {
                     ForEach(heatmapDays, id: \.self) { day in
-                        heatmapCell(for: day)
+                        heatmapCell(for: day, snapshot: snapshot, freezeDays: freezeDays)
                     }
                 }
 
@@ -1068,7 +1075,7 @@ struct HabitDetailView: View {
                     legend(color: tint.opacity(0.45), label: "En cours")
                     legend(color: tint.opacity(0.14), label: "Prévue")
                     legend(color: Color.primary.opacity(0.06), label: "Hors fréquence")
-                    if !habit.freezeDays.isEmpty {
+                    if !freezeDays.isEmpty {
                         legend(color: Color.cyan.opacity(0.25), label: "Joker")
                     }
                 }
@@ -1077,14 +1084,14 @@ struct HabitDetailView: View {
         }
     }
 
-    private func heatmapCell(for day: Date) -> some View {
-        let count = habit.completionCount(on: day, calendar: calendar)
+    private func heatmapCell(for day: Date, snapshot: HabitSnapshot, freezeDays: Set<Date>) -> some View {
+        let count = snapshot.completionCount(on: day, calendar: calendar)
         let target = habit.frequency.usesPeriodTarget ? 1 : habit.clampedDailyTarget
         let completed = count >= target
         let partial = count > 0 && !completed
-        let due = habit.isDue(on: day, now: now)
+        let due = SchedulingEngine(calendar: calendar).isDue(snapshot, on: day, now: now)
         let isToday = calendar.isDateInToday(day)
-        let frozen = habit.freezeDays.contains(calendar.startOfDay(for: day))
+        let frozen = freezeDays.contains(calendar.startOfDay(for: day))
 
         return RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(
@@ -1154,12 +1161,14 @@ struct HabitDetailView: View {
     // MARK: - Historique
 
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !historyDays.isEmpty {
+        // Regroupement des validations calculé une seule fois par rendu.
+        let days = Array(historyDays.prefix(5))
+        return VStack(alignment: .leading, spacing: 12) {
+            if !days.isEmpty {
                 SectionHeader(title: "Historique")
 
                 VStack(spacing: 0) {
-                    ForEach(Array(historyDays.prefix(5).enumerated()), id: \.element.id) { index, entry in
+                    ForEach(Array(days.enumerated()), id: \.element.id) { index, entry in
                         Button {
                             journalTarget = JournalTarget(day: entry.day)
                         } label: {
@@ -1214,7 +1223,7 @@ struct HabitDetailView: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Ouvre la note de cette journée")
 
-                        if index < min(historyDays.count, 5) - 1 {
+                        if index < days.count - 1 {
                             Divider()
                         }
                     }

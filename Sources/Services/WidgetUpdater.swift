@@ -95,6 +95,10 @@ enum WidgetUpdater {
         let interval = calendar.dateInterval(of: .weekOfYear, for: today)
         let start = calendar.startOfDay(for: interval?.start ?? today)
 
+        // Instantanés construits une fois pour les 7 jours : chacun parcourt
+        // tout l'historique de l'habitude.
+        let snapshots = habits.map(\.snapshot)
+        let engine = SchedulingEngine(calendar: calendar)
         let days = (0..<7).compactMap { offset -> WidgetDayEntry? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: start) else {
                 return nil
@@ -104,11 +108,11 @@ enum WidgetUpdater {
             let expected =
                 isFuture
                 ? 0
-                : habits.filter { $0.isDue(on: day, now: now, calendar: calendar) }.count
+                : snapshots.filter { engine.isDue($0, normalizedDay: day, today: today) }.count
             let completed =
                 isFuture
                 ? 0
-                : habits.filter { $0.isCompleted(on: day, calendar: calendar) }.count
+                : snapshots.filter { $0.isCompleted(normalizedDay: day) }.count
             return WidgetDayEntry(
                 date: day,
                 completed: completed,
@@ -120,7 +124,7 @@ enum WidgetUpdater {
         let summary =
             interval.map {
                 StatisticsCalculator(calendar: calendar).progress(
-                    for: habits.map(\.snapshot),
+                    for: snapshots,
                     in: $0,
                     now: now
                 )
