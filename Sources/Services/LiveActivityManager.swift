@@ -31,10 +31,11 @@ final class LiveActivityManager {
         )
         let content = ActivityContent(state: state, staleDate: nil)
 
-        if let activity = Activity<HabitTimerAttributes>.activities.first(
-            where: { $0.attributes.habitID == habit.id }
+        let habitID = habit.id
+        if Activity<HabitTimerAttributes>.activities.contains(
+            where: { $0.attributes.habitID == habitID }
         ) {
-            Task { await activity.update(content) }
+            Self.updateActivities(content: content) { $0 == habitID }
             return
         }
 
@@ -53,10 +54,8 @@ final class LiveActivityManager {
 
     /// Termine la Live Activity d'une habitude.
     func end(for habit: Habit) {
-        for activity in Activity<HabitTimerAttributes>.activities
-        where activity.attributes.habitID == habit.id {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
-        }
+        let habitID = habit.id
+        Self.endActivities { $0 == habitID }
     }
 
     /// Aligne toutes les activités sur les habitudes de l'application.
@@ -67,15 +66,41 @@ final class LiveActivityManager {
         for habit in running {
             sync(for: habit, now: now)
         }
-        for activity in Activity<HabitTimerAttributes>.activities
-        where !runningIDs.contains(activity.attributes.habitID) {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
-        }
+        Self.endActivities { !runningIDs.contains($0) }
     }
 
     func endAll() {
-        for activity in Activity<HabitTimerAttributes>.activities {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        Self.endActivities { _ in true }
+    }
+
+    // MARK: - Concurrence
+
+    // `Activity` n'est pas `Sendable` : on ne peut pas le capturer sur le
+    // MainActor puis l'envoyer vers `update`/`end`, qui sont `@concurrent`.
+    // Les activités sont donc relues directement dans une tâche détachée, à
+    // partir d'identifiants `Sendable`, ce qui satisfait le contrôle de
+    // concurrence strict de Swift 6.
+
+    private nonisolated static func updateActivities(
+        content: ActivityContent<HabitTimerAttributes.ContentState>,
+        matching predicate: @escaping @Sendable (UUID) -> Bool
+    ) {
+        Task.detached {
+            for activity in Activity<HabitTimerAttributes>.activities
+            where predicate(activity.attributes.habitID) {
+                await activity.update(content)
+            }
+        }
+    }
+
+    private nonisolated static func endActivities(
+        matching predicate: @escaping @Sendable (UUID) -> Bool
+    ) {
+        Task.detached {
+            for activity in Activity<HabitTimerAttributes>.activities
+            where predicate(activity.attributes.habitID) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
 }
