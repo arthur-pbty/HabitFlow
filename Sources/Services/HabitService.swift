@@ -64,6 +64,10 @@ struct HabitService {
             addQuantityInternal(habit.effectiveQuantityGoal, for: habit, on: day)
         case .simple:
             addSimpleCompletion(for: habit, on: day)
+        case .workout:
+            if addSimpleCompletion(for: habit, on: day) {
+                habit.setWorkoutDone(habit.workoutStepCount, on: day, calendar: calendar)
+            }
         }
         habit.updatedAt = .now
         try context.save()
@@ -92,6 +96,11 @@ struct HabitService {
                     )
                 case .simple:
                     added = addSimpleCompletion(for: habit, on: date)
+                case .workout:
+                    added = addSimpleCompletion(for: habit, on: date)
+                    if added {
+                        habit.setWorkoutDone(habit.workoutStepCount, on: date, calendar: calendar)
+                    }
                 }
                 if !added { break }
                 guardCounter += 1
@@ -297,6 +306,41 @@ struct HabitService {
         try context.save()
     }
 
+    // MARK: - Séance
+
+    /// Fixe le nombre d'étapes faites ce jour-là. La séance terminée ajoute
+    /// une validation ; revenir en arrière la retire.
+    ///
+    /// - Returns: `true` si la séance vient d'être terminée.
+    @discardableResult
+    func setWorkoutProgress(_ steps: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+        guard habit.completionMode == .workout else { return false }
+        let day = calendar.startOfDay(for: date)
+        guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
+
+        let total = habit.workoutStepCount
+        guard total > 0 else { return false }
+        let clamped = min(max(steps, 0), total)
+        let dayCompletions = completions(for: habit, on: day)
+        var finished = false
+
+        if clamped == total {
+            if dayCompletions.isEmpty, addSimpleCompletion(for: habit, on: day) {
+                finished = true
+            }
+        } else {
+            // Une séance défaite ne compte plus ; la note éventuelle est perdue
+            // seulement si elle était sur cette validation.
+            for completion in dayCompletions {
+                context.delete(completion)
+            }
+        }
+        habit.setWorkoutDone(clamped, on: day, calendar: calendar)
+        habit.updatedAt = .now
+        try context.save()
+        return finished
+    }
+
     // MARK: - Helpers de validation
 
     @discardableResult
@@ -436,6 +480,9 @@ struct HabitService {
         if habit.completionMode == .quantity {
             habit.setQuantity(0, on: day, calendar: calendar)
         }
+        if habit.completionMode == .workout {
+            habit.setWorkoutDone(0, on: day, calendar: calendar)
+        }
     }
 
     /// Retire la dernière validation de la période et ajuste le minuteur.
@@ -472,6 +519,9 @@ struct HabitService {
                 on: completionDay,
                 calendar: calendar
             )
+        }
+        if habit.completionMode == .workout {
+            habit.setWorkoutDone(0, on: last.day, calendar: calendar)
         }
         context.delete(last)
     }

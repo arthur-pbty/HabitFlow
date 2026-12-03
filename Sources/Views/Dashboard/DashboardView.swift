@@ -78,8 +78,6 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
-                header
-
                 if activeHabits.isEmpty {
                     EmptyStateView(
                         symbol: "sparkles",
@@ -90,14 +88,7 @@ struct DashboardView: View {
                         showingEditor = true
                     }
                 } else {
-                    if !dueHabits.isEmpty {
-                        progressCard
-                    }
-
-                    if aggregate.currentStreak > 0 {
-                        streakCard
-                    }
-
+                    summaryBar
                     todaySection
                 }
             }
@@ -107,8 +98,18 @@ struct DashboardView: View {
         }
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Aujourd'hui")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Réglages")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingEditor = true
@@ -145,125 +146,46 @@ struct DashboardView: View {
 
     // MARK: - Sous-vues
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(AppFormatters.fullDate(now).uppercased())
-                .font(.caption.weight(.semibold))
-                .tracking(0.7)
-                .foregroundStyle(.secondary)
+    /// Une seule ligne : date, avancement du jour et série.
+    private var summaryBar: some View {
+        HStack(spacing: 14) {
+            ProgressRing(progress: progress, size: 40, lineWidth: 5)
 
-            Text(AppFormatters.greeting(now: now))
-                .font(.largeTitle.weight(.bold))
-
-            Text(headerSubtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var headerSubtitle: String {
-        if activeHabits.isEmpty {
-            return "Un rythme simple, tenu dans le temps."
-        }
-        if dueHabits.isEmpty {
-            let count = activeHabits.count
-            return "\(count) habitude\(count > 1 ? "s" : "") active\(count > 1 ? "s" : "") · repos aujourd'hui"
-        }
-        let count = dueHabits.count
-        return "\(count) habitude\(count > 1 ? "s" : "") prévue\(count > 1 ? "s" : "") aujourd'hui"
-    }
-
-    private var progressCard: some View {
-        HStack(spacing: 18) {
-            ProgressRing(progress: progress)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(isDayComplete ? "Journée complète" : "Progression du jour")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(isDayComplete ? Color.accentColor : .secondary)
-
-                Text("\(completedCount) sur \(dueHabits.count)")
-                    .font(.title2.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-
-                Text(progressDetail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 5) {
-                    Image(systemName: "circle.hexagongrid.fill")
-                        .font(.caption2)
-                    Text("\(activeHabits.count) active\(activeHabits.count > 1 ? "s" : "")")
-                        .font(.caption2)
-                }
-                .foregroundStyle(.tertiary)
-                .padding(.top, 2)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .cardBackground()
-        .accessibilityElement(children: .combine)
-    }
-
-    private var progressDetail: String {
-        if isDayComplete {
-            return "Tout est fait. Belle régularité."
-        }
-        let remaining = dueHabits.count - completedCount
-        return remaining == 1 ? "Encore une habitude aujourd'hui." : "Encore \(remaining) habitudes aujourd'hui."
-    }
-
-    private var streakCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "flame.fill")
-                .font(.title3)
-                .foregroundStyle(.orange)
-                .frame(width: 30)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Série en cours")
-                    .font(.subheadline.weight(.semibold))
-                Text("\(aggregate.currentStreak) jour\(aggregate.currentStreak > 1 ? "s" : "") consécutif\(aggregate.currentStreak > 1 ? "s" : "")")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(
+                    dueHabits.isEmpty
+                        ? "Repos aujourd'hui"
+                        : (isDayComplete ? "Tout est fait" : "\(completedCount) sur \(dueHabits.count)")
+                )
+                .font(.headline)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                Text(AppFormatters.fullDate(now))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("Record")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text("\(aggregate.bestStreak) j")
-                    .font(.subheadline.weight(.semibold))
+            if aggregate.currentStreak > 0 {
+                Label("\(aggregate.currentStreak)", systemImage: "flame.fill")
+                    .font(.headline)
                     .monospacedDigit()
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Série de \(aggregate.currentStreak) jours")
             }
         }
-        .cardBackground(padding: 14)
         .accessibilityElement(children: .combine)
     }
 
     private var todaySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(
-                title: "Aujourd'hui",
-                detail: dueHabits.isEmpty ? nil : "\(completedCount)/\(dueHabits.count)"
-            )
-
             if dueHabits.isEmpty {
                 EmptyStateView(
                     symbol: "moon.stars",
                     title: "Journée de repos",
-                    message: "Aucune habitude n'est prévue aujourd'hui. Vous pouvez en ajouter une ou profiter de cette pause.",
-                    actionTitle: "Nouvelle habitude"
-                ) {
-                    showingEditor = true
-                }
+                    message: "Rien de prévu aujourd'hui."
+                )
             } else {
                 if showsCategoryFilter {
                     categoryFilter
@@ -333,11 +255,15 @@ struct DashboardView: View {
             Label("Ouvrir", systemImage: "info.circle")
         }
 
-        if habit.completionMode == .quantity, !habit.isTargetReached(on: now) {
+        if habit.completionMode == .quantity || habit.completionMode == .workout,
+           !habit.isTargetReached(on: now) {
             Button {
                 completeAll(habit)
             } label: {
-                Label("Atteindre l'objectif", systemImage: "checkmark.circle")
+                Label(
+                    habit.completionMode == .workout ? "Marquer comme faite" : "Atteindre l'objectif",
+                    systemImage: "checkmark.circle"
+                )
             }
         }
 
@@ -425,7 +351,10 @@ struct DashboardView: View {
         do {
             let service = HabitService(context: context)
             let completed: Bool
-            if habit.completionMode == .quantity, !habit.isTargetReached(on: now) {
+            if habit.completionMode == .workout, !habit.isTargetReached(on: now) {
+                AppRouter.shared.startWorkout(habit)
+                return
+            } else if habit.completionMode == .quantity, !habit.isTargetReached(on: now) {
                 completed = try service.addQuantity(habit.effectiveQuantityStep, for: habit, on: now)
             } else {
                 completed = try service.toggleCompletion(for: habit, on: now)

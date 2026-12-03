@@ -113,6 +113,12 @@ enum WidgetUpdater {
         case .timer:
             let goal = habit.effectiveTimerGoalSeconds * max(1, habit.clampedDailyTarget)
             return min(1, Double(habit.timerSeconds(on: date, now: date, calendar: calendar)) / Double(max(goal, 1)))
+        case .workout:
+            if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
+            return WorkoutPlan.fraction(
+                done: habit.workoutDone(on: date, calendar: calendar),
+                exercises: habit.workoutExercises
+            )
         case .simple:
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
             let target = habit.frequency.usesPeriodTarget
@@ -130,6 +136,12 @@ enum WidgetUpdater {
         on date: Date,
         calendar: Calendar
     ) -> String? {
+        if habit.completionMode == .workout, !habit.isCompleted(on: date, calendar: calendar) {
+            let done = habit.workoutDone(on: date, calendar: calendar)
+            return done > 0
+                ? "\(done)/\(habit.workoutStepCount) étapes"
+                : WorkoutPlan.summary(for: habit.workoutExercises)
+        }
         if habit.completionMode == .quantity {
             return QuantityMath.label(
                 amount: habit.quantity(on: date, calendar: calendar),

@@ -10,8 +10,6 @@ enum AppTab: Hashable {
     case today
     case habits
     case statistics
-    case calendar
-    case settings
 }
 
 /// Navigation globale déclenchée depuis l'extérieur de l'interface :
@@ -29,6 +27,9 @@ final class AppRouter {
 
     /// Habitude dont le minuteur immersif doit être présenté.
     var pendingTimerHabit: Habit?
+
+    /// Habitude dont la séance guidée doit être présentée.
+    var pendingWorkoutHabit: Habit?
 
     /// Présente le bilan hebdomadaire.
     var isShowingWeeklyReport = false
@@ -54,6 +55,11 @@ final class AppRouter {
         default:
             return
         }
+    }
+
+    /// Lance la séance guidée d'une habitude « Séance ».
+    func startWorkout(_ habit: Habit) {
+        pendingWorkoutHabit = habit
     }
 
     /// Affiche l'onglet du jour, utilisé par le widget et les App Intents.

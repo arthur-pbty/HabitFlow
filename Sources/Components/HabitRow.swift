@@ -22,7 +22,7 @@ struct HabitRow: View {
                     .font(.body.weight(.medium))
                     .lineLimit(1)
 
-                if showsSchedule {
+                if showsSchedule, let subtitle {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -34,7 +34,7 @@ struct HabitRow: View {
 
             Button(action: onToggle) {
                 Group {
-                    if habit.completionMode == .quantity, !isCompleted {
+                    if habit.completionMode == .quantity || habit.completionMode == .workout, !isCompleted {
                         ZStack {
                             Circle()
                                 .stroke(Color.secondary.opacity(0.3), lineWidth: 2.5)
@@ -42,8 +42,8 @@ struct HabitRow: View {
                                 .trim(from: 0, to: quantityFraction)
                                 .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
-                            Image(systemName: "plus")
-                                .font(.system(size: 12, weight: .bold))
+                            Image(systemName: habit.completionMode == .workout ? "play.fill" : "plus")
+                                .font(.system(size: habit.completionMode == .workout ? 10 : 12, weight: .bold))
                                 .foregroundStyle(tint)
                         }
                         .frame(width: 25, height: 25)
@@ -68,7 +68,10 @@ struct HabitRow: View {
     }
 
     private var quantityFraction: Double {
-        QuantityMath.fraction(
+        if habit.completionMode == .workout {
+            return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutExercises)
+        }
+        return QuantityMath.fraction(
             amount: habit.quantity(on: now),
             goal: habit.dailyQuantityGoal
         )
@@ -76,59 +79,48 @@ struct HabitRow: View {
 
     private var accessibilityAction: String {
         if isCompleted { return "Annuler la validation de \(habit.name)" }
+        if habit.completionMode == .workout {
+            return "Lancer la séance \(habit.name)"
+        }
         if habit.completionMode == .quantity {
             return "Ajouter \(habit.effectiveQuantityStep) \(habit.displayQuantityUnit) à \(habit.name)"
         }
         return "Valider \(habit.name)"
     }
 
-    private var subtitle: String {
-        var parts: [String] = []
-        if habit.isPaused {
-            parts.append("En pause")
-        } else {
-            parts.append(habit.scheduleDescription)
-        }
-        if !habit.isPaused {
+    /// Seulement ce qui aide à agir maintenant : l'avancement en cours.
+    /// Le tableau de bord n'affiche que les habitudes du jour, la fréquence
+    /// y serait redondante.
+    private var subtitle: String? {
+        if habit.isPaused { return "En pause" }
+        switch habit.completionMode {
+        case .quantity:
+            return QuantityMath.label(
+                amount: habit.quantity(on: now),
+                goal: habit.dailyQuantityGoal,
+                unit: habit.displayQuantityUnit
+            )
+        case .workout:
+            if isCompleted { return nil }
+            let done = habit.workoutDone(on: now)
+            return done > 0
+                ? "\(done)/\(habit.workoutStepCount) étapes"
+                : WorkoutPlan.summary(for: habit.workoutExercises)
+        case .timer:
+            let goal = AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds)
+            let elapsed = habit.timerSeconds(on: now, now: now)
+            guard elapsed > 0 else { return goal }
+            let running = habit.timerRunningSince != nil ? " · en cours" : ""
+            return "\(AppFormatters.compactDuration(seconds: elapsed)) / \(goal)\(running)"
+        case .simple:
             if habit.frequency.usesPeriodTarget {
-                let count = habit.periodCompletionCount(containing: now)
-                parts.append(
-                    "\(count)/\(habit.effectivePeriodTarget) \(periodLabel)"
-                )
-            } else if habit.clampedDailyTarget > 1, habit.completionMode != .quantity {
-                parts.append(
-                    "\(habit.completionCount(on: now))/\(habit.clampedDailyTarget) aujourd'hui"
-                )
+                return "\(habit.periodCompletionCount(containing: now))/\(habit.effectivePeriodTarget) \(periodLabel)"
             }
-            if habit.completionMode == .quantity {
-                parts.append(
-                    QuantityMath.label(
-                        amount: habit.quantity(on: now),
-                        goal: habit.dailyQuantityGoal,
-                        unit: habit.displayQuantityUnit
-                    )
-                )
+            if habit.clampedDailyTarget > 1 {
+                return "\(habit.completionCount(on: now))/\(habit.clampedDailyTarget)"
             }
-            if habit.completionMode == .timer {
-                let goal = AppFormatters.compactDuration(
-                    seconds: habit.effectiveTimerGoalSeconds
-                )
-                let elapsed = habit.timerSeconds(on: now, now: now)
-                if elapsed > 0 {
-                    var duration = "\(AppFormatters.compactDuration(seconds: elapsed)) / \(goal)"
-                    if habit.timerRunningSince != nil {
-                        duration += " · en cours"
-                    }
-                    parts.append(duration)
-                } else {
-                    parts.append(goal)
-                }
-            }
+            return nil
         }
-        if !habit.goal.isEmpty, parts.count == 1 {
-            parts.append(habit.goal)
-        }
-        return parts.joined(separator: " · ")
     }
 
     private var periodLabel: String {

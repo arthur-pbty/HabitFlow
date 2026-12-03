@@ -74,6 +74,10 @@ final class Habit {
     var healthMetricRawValue: String = ""
     /// Jours couverts par un joker de série (JSON).
     var freezeDaysData: Data?
+    /// Exercices d'une habitude « Séance », encodés en JSON.
+    var workoutExercisesData: Data?
+    /// Nombre d'étapes de séance faites, par jour.
+    var workoutProgressData: Data?
 
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
@@ -115,7 +119,9 @@ final class Habit {
         quantityStep: Int = 1,
         quantityProgress: [Date: Int] = [:],
         healthMetric: HealthMetric = .none,
-        freezeDays: Set<Date> = []
+        freezeDays: Set<Date> = [],
+        workoutExercises: [WorkoutExercise] = [],
+        workoutProgress: [Date: Int] = [:]
     ) {
         self.id = id
         self.name = name
@@ -161,6 +167,8 @@ final class Habit {
         self.quantityProgressData = Self.encodeTimerProgress(quantityProgress)
         self.healthMetricRawValue = healthMetric.rawValue
         self.freezeDaysData = Self.encodePausedDays(freezeDays)
+        self.workoutExercisesData = Self.encodeWorkout(workoutExercises)
+        self.workoutProgressData = Self.encodeTimerProgress(workoutProgress)
     }
 }
 
@@ -301,6 +309,56 @@ extension Habit {
             progress[day] = clamped
         }
         quantityProgress = progress
+    }
+
+    // MARK: - Séance
+
+    var workoutExercises: [WorkoutExercise] {
+        get {
+            guard let workoutExercisesData,
+                  let exercises = try? JSONDecoder().decode([WorkoutExercise].self, from: workoutExercisesData)
+            else { return [] }
+            return exercises
+        }
+        set { workoutExercisesData = Self.encodeWorkout(newValue) }
+    }
+
+    var workoutSteps: [WorkoutStep] {
+        WorkoutPlan.steps(for: workoutExercises)
+    }
+
+    var workoutStepCount: Int {
+        WorkoutPlan.stepCount(for: workoutExercises)
+    }
+
+    var workoutProgress: [Date: Int] {
+        get { Self.decodeDailyValues(workoutProgressData) }
+        set { workoutProgressData = Self.encodeTimerProgress(newValue) }
+    }
+
+    /// Étapes de séance faites ce jour-là.
+    func workoutDone(on date: Date, calendar: Calendar = .habitFlow) -> Int {
+        WorkoutPlan.clampedProgress(
+            workoutProgress[calendar.startOfDay(for: date)] ?? 0,
+            exercises: workoutExercises
+        )
+    }
+
+    func setWorkoutDone(_ steps: Int, on date: Date, calendar: Calendar = .habitFlow) {
+        var progress = workoutProgress
+        let day = calendar.startOfDay(for: date)
+        let clamped = WorkoutPlan.clampedProgress(steps, exercises: workoutExercises)
+        if clamped == 0 {
+            progress.removeValue(forKey: day)
+        } else {
+            progress[day] = clamped
+        }
+        workoutProgress = progress
+    }
+
+    fileprivate static func encodeWorkout(_ exercises: [WorkoutExercise]) -> Data? {
+        guard !exercises.isEmpty else { return nil }
+        return try? JSONEncoder().encode(Array(exercises.prefix(WorkoutPlan.maxExercises)))
     }
 
     /// Jours couverts par un joker de série.

@@ -39,8 +39,6 @@ struct HabitsView: View {
                         .onMove(perform: moveActive)
                     } header: {
                         Text("Actives")
-                    } footer: {
-                        Text("Balayez une habitude pour la mettre en pause ou la supprimer. Touchez « Modifier » pour changer l'ordre.")
                     }
                 }
 
@@ -243,27 +241,14 @@ private struct HabitListRow: View {
                                 .foregroundStyle(.pink)
                         }
                     }
-                    if !habit.goal.isEmpty {
+                    if habit.completionMode == .workout {
                         Text("·")
-                        Text(habit.goal).lineLimit(1)
+                        Text("\(habit.workoutExercises.count) exercice\(habit.workoutExercises.count > 1 ? "s" : "")")
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-                if habit.category != .none || habit.timeOfDay != .anytime {
-                    HStack(spacing: 8) {
-                        if habit.category != .none {
-                            Label(habit.category.title, systemImage: habit.category.symbolName)
-                        }
-                        if habit.timeOfDay != .anytime {
-                            Label(habit.timeOfDay.title, systemImage: habit.timeOfDay.symbolName)
-                        }
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .labelStyle(.titleAndIcon)
-                }
             }
 
             Spacer(minLength: 6)

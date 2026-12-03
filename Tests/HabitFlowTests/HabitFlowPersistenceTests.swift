@@ -399,4 +399,41 @@ struct HabitFlowPersistenceTests {
         #expect(habits.isEmpty)
         #expect(completions.isEmpty)
     }
+
+    // MARK: - Séance
+
+    @Test("Une séance terminée valide l'habitude, revenir en arrière l'annule")
+    func workoutProgressValidates() throws {
+        let store = try makeStore()
+        let habit = Habit(
+            name: "Renforcement",
+            createdAt: day(daysAgo: 3),
+            completionMode: .workout,
+            workoutExercises: [.reps(20, "Pompes", sets: 2), .duration(60, "Gainage")]
+        )
+        store.context.insert(habit)
+        try store.context.save()
+
+        let service = HabitService(context: store.context)
+        let target = day(daysAgo: 1)
+        #expect(habit.workoutStepCount == 3)
+
+        #expect(try service.setWorkoutProgress(2, for: habit, on: target) == false)
+        #expect(habit.workoutDone(on: target) == 2)
+        #expect(habit.completionCount(on: target) == 0)
+
+        #expect(try service.setWorkoutProgress(3, for: habit, on: target) == true)
+        #expect(habit.isCompleted(on: target))
+
+        try service.setWorkoutProgress(2, for: habit, on: target)
+        #expect(habit.completionCount(on: target) == 0)
+        #expect(habit.workoutDone(on: target) == 2)
+
+        // Valider d'un geste marque toute la séance, l'annuler la remet à zéro.
+        try service.toggleCompletion(for: habit, on: target)
+        #expect(habit.isCompleted(on: target))
+        #expect(habit.workoutDone(on: target) == 3)
+        try service.toggleCompletion(for: habit, on: target)
+        #expect(habit.workoutDone(on: target) == 0)
+    }
 }

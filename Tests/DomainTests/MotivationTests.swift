@@ -196,6 +196,9 @@ final class MotivationTests: XCTestCase {
             if template.healthMetric != .none {
                 XCTAssertEqual(template.completionMode, .quantity, template.id)
             }
+            if template.completionMode == .workout {
+                XCTAssertFalse(template.workoutExercises.isEmpty, template.id)
+            }
             if template.frequency == .specificDays {
                 XCTAssertFalse(template.weekdays.isEmpty, template.id)
             }

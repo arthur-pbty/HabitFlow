@@ -20,6 +20,7 @@ struct HabitTemplate: Identifiable, Hashable, Sendable {
     var quantityUnit: String = ""
     var quantityStep: Int = 1
     var healthMetric: HealthMetric = .none
+    var workoutExercises: [WorkoutExercise] = []
 }
 
 enum HabitTemplateLibrary {
@@ -54,6 +55,25 @@ enum HabitTemplateLibrary {
             goal: "3 séances", symbolName: "dumbbell.fill", colorHex: "#D94A4A",
             category: .sport, timeOfDay: .anytime, frequency: .weekly,
             timesPerWeek: 3, completionMode: .simple
+        ),
+        HabitTemplate(
+            id: "homeworkout", name: "Renforcement maison", details: "Pompes, squats et gainage, sans matériel.",
+            goal: "", symbolName: "figure.strengthtraining.functional", colorHex: "#D94A4A",
+            category: .sport, timeOfDay: .anytime, frequency: .daily,
+            completionMode: .workout,
+            workoutExercises: WorkoutPlan.example
+        ),
+        HabitTemplate(
+            id: "wakeup", name: "Réveil musculaire", details: "Cinq minutes pour bien démarrer la journée.",
+            goal: "", symbolName: "sunrise.fill", colorHex: "#E0A33C",
+            category: .sport, timeOfDay: .morning, frequency: .daily,
+            completionMode: .workout,
+            workoutExercises: [
+                .reps(30, "Jumping jacks"),
+                .reps(15, "Squats"),
+                .reps(10, "Fentes"),
+                .duration(30, "Gainage")
+            ]
         ),
         HabitTemplate(
             id: "exercise", name: "Bouger 30 minutes", details: "Minutes d'exercice suivies par l'iPhone ou l'Apple Watch.",

@@ -76,6 +76,8 @@ struct HabitFlowBackup: Codable, Sendable {
         var quantityProgress: [TimerProgressRecord]? = nil
         var healthMetric: String? = nil
         var freezeDays: [Date]? = nil
+        var workoutExercises: [WorkoutExercise]? = nil
+        var workoutProgress: [TimerProgressRecord]? = nil
     }
 }
 

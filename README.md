@@ -17,10 +17,13 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (52 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (58 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
+>
+> Version 1.5.0 (build 6) : habitudes « Séance » (plusieurs exercices en une
+> habitude, séance guidée) et interface allégée.
 >
 > Version 1.4.0 (build 5) : journal (note et humeur), modèles d'habitudes,
 > habitudes à quantité, jokers de série, catégories et réorganisation, moments
@@ -43,6 +46,21 @@ ne dépend d'aucun service externe.
 12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
+
+### Nouveautés 1.5.0
+
+- **Séance** : un nouveau type d'habitude qui regroupe plusieurs exercices,
+  en répétitions (« 20 pompes ») ou en durée (« 1 min de gainage »), avec des
+  séries. Saisie rapide : taper « 20 pompes, 20 squats, 1 min de gainage »
+  crée les trois exercices. Un appui sur la ligne du jour lance la séance
+  guidée plein écran (bouton « Fait », compte à rebours, reprise possible) ; la
+  séance terminée valide l'habitude.
+- **Interface allégée** : trois onglets (Aujourd'hui, Habitudes, Progrès) ;
+  les Réglages s'ouvrent depuis l'icône engrenage et le Calendrier depuis
+  Progrès. Le tableau de bord tient en une ligne de résumé et la liste du
+  jour ; la fiche d'une habitude regroupe ses chiffres sur une seule carte et
+  range Modifier / Pause / Supprimer dans le menu « … » ; l'éditeur replie les
+  réglages secondaires dans « Plus d'options ».
 
 ### Nouveautés 1.4.0
 

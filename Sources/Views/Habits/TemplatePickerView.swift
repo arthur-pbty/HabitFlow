@@ -57,6 +57,8 @@ private struct TemplateRow: View {
             parts.append("\(template.timerMinutes) min")
         case .quantity:
             parts.append("\(template.quantityGoal) \(template.quantityUnit)")
+        case .workout:
+            parts.append(WorkoutPlan.summary(for: template.workoutExercises))
         case .simple:
             break
         }

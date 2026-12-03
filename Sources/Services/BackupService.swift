@@ -141,7 +141,12 @@ enum BackupService {
                         progress[day] = max(progress[day] ?? 0, max(0, entry.seconds))
                     },
                     healthMetric: HealthMetric(storedValue: record.healthMetric ?? ""),
-                    freezeDays: Set(record.freezeDays ?? [])
+                    freezeDays: Set(record.freezeDays ?? []),
+                    workoutExercises: record.workoutExercises ?? [],
+                    workoutProgress: (record.workoutProgress ?? []).reduce(into: [:]) { progress, entry in
+                        let day = Calendar.habitFlow.startOfDay(for: entry.day)
+                        progress[day] = max(progress[day] ?? 0, max(0, entry.seconds))
+                    }
                 )
                 context.insert(habit)
 
@@ -180,8 +185,8 @@ enum BackupService {
 
     private static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.4.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
+            ?? "1.5.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
         return "\(version) (\(build))"
     }
 }
@@ -243,7 +248,13 @@ extension HabitFlowBackup.HabitRecord {
                 .map { HabitFlowBackup.TimerProgressRecord(day: $0.key, seconds: $0.value) }
                 .sorted { $0.day < $1.day },
             healthMetric: habit.healthMetricRawValue,
-            freezeDays: habit.freezeDays.sorted()
+            freezeDays: habit.freezeDays.sorted(),
+            workoutExercises: habit.workoutExercises.isEmpty ? nil : habit.workoutExercises,
+            workoutProgress: habit.workoutProgress.isEmpty
+                ? nil
+                : habit.workoutProgress
+                    .map { HabitFlowBackup.TimerProgressRecord(day: $0.key, seconds: $0.value) }
+                    .sorted { $0.day < $1.day }
         )
     }
 }

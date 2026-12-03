@@ -10,10 +10,11 @@ struct HabitEditorView: View {
     @State private var model: HabitEditorViewModel
     @State private var showingSymbolPicker = false
     @State private var showingTemplates = false
+    @State private var showingMoreOptions = false
     @State private var activeAlert: EditorAlert?
-    @State private var newExceptionDate = Date.now
-    @State private var newVacationStart = Date.now
-    @State private var newVacationEnd = Calendar.habitFlow.date(byAdding: .day, value: 6, to: .now) ?? .now
+    @State private var quickExercise = ""
+    @State private var editingExercise: ExerciseRef?
+    @FocusState private var quickExerciseFocused: Bool
 
     init(habit: Habit? = nil) {
         _model = State(initialValue: HabitEditorViewModel(habit: habit))
@@ -26,11 +27,10 @@ struct HabitEditorView: View {
                     templateSection
                 }
                 identitySection
-                appearanceSection
-                organizationSection
+                typeSection
                 frequencySection
-                exceptionVacationSection
                 reminderSection
+                moreSection
 
                 if let message = model.validationMessage {
                     Section {
@@ -63,6 +63,14 @@ struct HabitEditorView: View {
                     Haptics.success()
                 }
             }
+            .sheet(item: $editingExercise) { ref in
+                ExerciseEditorSheet(
+                    exercise: exerciseBinding(for: ref.id),
+                    onDelete: {
+                        model.workoutExercises.removeAll { $0.id == ref.id }
+                    }
+                )
+            }
             .onChange(of: model.healthMetric) { _, metric in
                 guard metric != .none else { return }
                 model.applyHealthDefaults(for: metric)
@@ -81,7 +89,7 @@ struct HabitEditorView: View {
                 case .reminderPrimer:
                     Alert(
                         title: Text("Activer les rappels ?"),
-                        message: Text("HabitFlow peut vous envoyer un rappel local à l'heure choisie. Les notifications restent sur cet appareil et aucune donnée n'est envoyée."),
+                        message: Text("HabitFlow peut vous envoyer un rappel local à l'heure choisie. Les notifications restent sur cet appareil."),
                         primaryButton: .default(Text("Activer")) {
                             requestReminderAuthorization()
                         },
@@ -90,7 +98,7 @@ struct HabitEditorView: View {
                 case .notificationsDenied:
                     Alert(
                         title: Text("Notifications désactivées"),
-                        message: Text("Les notifications sont bloquées pour HabitFlow. Vous pouvez les autoriser dans Réglages > HabitFlow > Notifications."),
+                        message: Text("Autorisez-les dans Réglages > HabitFlow > Notifications."),
                         primaryButton: .default(Text("Ouvrir les réglages")) {
                             openSystemSettings()
                         },
@@ -120,51 +128,67 @@ struct HabitEditorView: View {
             Button {
                 showingTemplates = true
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.appliedTemplateName.map { "Modèle : \($0)" } ?? "Partir d'un modèle")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Text("Eau, lecture, méditation, sport… prêts à l'emploi et modifiables.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
+                Label(
+                    model.appliedTemplateName.map { "Modèle : \($0)" } ?? "Partir d'un modèle",
+                    systemImage: "square.grid.2x2"
+                )
             }
         }
     }
 
-    private var organizationSection: some View {
+    private var identitySection: some View {
         Section {
-            Picker(selection: $model.category) {
-                ForEach(HabitCategory.selectable) { category in
-                    Label(category.title, systemImage: category.symbolName).tag(category)
+            HStack(spacing: 12) {
+                Button {
+                    if !model.usesLetterIcon { showingSymbolPicker = true }
+                } label: {
+                    HabitIcon(
+                        symbolName: model.symbolName,
+                        letter: model.usesLetterIcon ? model.letterIcon : nil,
+                        color: Color(hex: model.colorHex),
+                        size: 44
+                    )
                 }
-            } label: {
-                Label("Catégorie", systemImage: "tag")
-            }
-            .pickerStyle(.menu)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Changer l'icône")
 
-            Picker(selection: $model.timeOfDay) {
-                ForEach(TimeOfDay.allCases) { moment in
-                    Label(moment.title, systemImage: moment.symbolName).tag(moment)
-                }
-            } label: {
-                Label("Moment", systemImage: "clock")
+                TextField("Nom de l'habitude", text: $model.name)
+                    .font(.title3.weight(.medium))
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.done)
             }
-            .pickerStyle(.menu)
-        } header: {
-            Text("Organisation")
+
+            ColorPalettePicker(selectedHex: $model.colorHex)
+                .padding(.vertical, 2)
+        }
+    }
+
+    private var typeSection: some View {
+        Section {
+            Picker("Type", selection: $model.completionMode) {
+                ForEach(HabitCompletionMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .listRowSeparator(.hidden)
+
+            switch model.completionMode {
+            case .simple:
+                EmptyView()
+            case .timer:
+                Stepper(
+                    "Durée : \(model.timerGoalMinutes) min",
+                    value: $model.timerGoalMinutes,
+                    in: 1...240
+                )
+            case .quantity:
+                quantityFields
+            case .workout:
+                workoutFields
+            }
         } footer: {
-            Text("Le tableau de bord regroupe les habitudes par moment de la journée et peut les filtrer par catégorie.")
+            Text(model.completionMode.explanation)
         }
     }
 
@@ -182,14 +206,14 @@ struct HabitEditorView: View {
         HStack {
             Text("Unité")
             Spacer(minLength: 12)
-            TextField("verres, pages, km…", text: $model.quantityUnit)
+            TextField("verres, pages…", text: $model.quantityUnit)
                 .multilineTextAlignment(.trailing)
                 .autocorrectionDisabled()
                 .frame(maxWidth: 170)
         }
 
         HStack {
-            Text("Pas des boutons + et −")
+            Text("Pas du bouton +")
             Spacer(minLength: 12)
             TextField("Pas", value: $model.quantityStep, format: .number)
                 .keyboardType(.numberPad)
@@ -200,97 +224,92 @@ struct HabitEditorView: View {
         if HealthService.isAvailable {
             Picker(selection: $model.healthMetric) {
                 ForEach(HealthMetric.allCases) { metric in
-                    Label(metric.title, systemImage: metric.symbolName).tag(metric)
+                    Text(metric.title).tag(metric)
                 }
             } label: {
-                Label("Synchroniser avec Santé", systemImage: "heart.text.square")
+                Text("Lire dans Santé")
             }
             .pickerStyle(.menu)
-
-            if model.healthMetric != .none {
-                Text("La quantité du jour est relue dans Santé à chaque ouverture de l'app. Une saisie manuelle plus élevée est conservée.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
-    private var identitySection: some View {
-        Section {
-            TextField("Nom de l'habitude", text: $model.name)
-                .textInputAutocapitalization(.sentences)
-                .submitLabel(.done)
+    // MARK: - Séance
 
-            TextField("Description (facultatif)", text: $model.details, axis: .vertical)
-                .lineLimit(2...4)
-                .textInputAutocapitalization(.sentences)
-
-            TextField("Objectif (facultatif)", text: $model.goal)
-                .textInputAutocapitalization(.sentences)
-        } header: {
-            Text("Habitude")
-        } footer: {
-            Text("L'objectif peut préciser une durée, une distance ou une quantité, par exemple « 30 minutes ».")
+    @ViewBuilder
+    private var workoutFields: some View {
+        ForEach(model.workoutExercises) { exercise in
+            Button {
+                editingExercise = ExerciseRef(id: exercise.id)
+            } label: {
+                HStack {
+                    Text(exercise.displayName)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    Text(exercise.compactLabel)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
         }
-    }
+        .onDelete { offsets in
+            model.workoutExercises.remove(atOffsets: offsets)
+        }
+        .onMove { source, destination in
+            model.workoutExercises.move(fromOffsets: source, toOffset: destination)
+        }
 
-    private var appearanceSection: some View {
-        Section {
-            Picker("Type d'icône", selection: $model.usesLetterIcon) {
-                Text("Symbole").tag(false)
-                Text("Lettre").tag(true)
-            }
-            .pickerStyle(.segmented)
-
-            HStack(spacing: 12) {
-                HabitIcon(
-                    symbolName: model.symbolName,
-                    letter: model.usesLetterIcon ? model.letterIcon : nil,
-                    color: Color(hex: model.colorHex),
-                    size: 48
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.usesLetterIcon ? "Lettre" : "Icône")
-                        .font(.body)
-                    Text(
-                        model.usesLetterIcon
-                            ? "Une lettre ou deux caractères, sans image."
-                            : "Choisissez un symbole parmi le catalogue."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                if !model.usesLetterIcon {
-                    Button("Changer") {
-                        showingSymbolPicker = true
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-
-            if model.usesLetterIcon {
-                TextField("Lettre", text: $model.letterIcon)
-                    .textInputAutocapitalization(.characters)
+        if model.workoutExercises.count < WorkoutPlan.maxExercises {
+            HStack {
+                TextField("20 pompes, 1 min de gainage…", text: $quickExercise)
+                    .focused($quickExerciseFocused)
+                    .submitLabel(.done)
                     .autocorrectionDisabled()
-                    .onChange(of: model.letterIcon) { _, newValue in
-                        let filtered = String(newValue.prefix(2))
-                        if filtered != newValue {
-                            model.letterIcon = filtered
-                        }
-                    }
+                    .onSubmit(addQuickExercises)
+                Button {
+                    addQuickExercises()
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .disabled(quickExercise.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityLabel("Ajouter")
             }
+        }
 
-            ColorPalettePicker(selectedHex: $model.colorHex)
-                .padding(.vertical, 2)
-        } header: {
-            Text("Apparence")
+        if model.workoutExercises.isEmpty {
+            Button("Exemple : 20 pompes, 20 squats, 1 min de gainage") {
+                model.workoutExercises = WorkoutPlan.example
+                Haptics.selection()
+            }
+            .font(.footnote)
+        } else {
+            Text(WorkoutPlan.summary(for: model.workoutExercises))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
+
+    private func addQuickExercises() {
+        let parsed = WorkoutParser.parseList(quickExercise)
+        guard !parsed.isEmpty else { return }
+        let room = WorkoutPlan.maxExercises - model.workoutExercises.count
+        model.workoutExercises.append(contentsOf: parsed.prefix(max(0, room)))
+        quickExercise = ""
+        quickExerciseFocused = true
+        Haptics.selection()
+    }
+
+    private func exerciseBinding(for id: UUID) -> Binding<WorkoutExercise> {
+        Binding {
+            model.workoutExercises.first { $0.id == id } ?? WorkoutExercise(id: id, name: "")
+        } set: { updated in
+            guard let index = model.workoutExercises.firstIndex(where: { $0.id == id }) else { return }
+            model.workoutExercises[index] = updated
+        }
+    }
+
+    // MARK: - Fréquence
 
     private var frequencySection: some View {
         Section {
@@ -307,24 +326,24 @@ struct HabitEditorView: View {
                     .padding(.vertical, 4)
             case .weekly:
                 Stepper(
-                    "Objectif : \(model.timesPerWeek) fois par semaine",
+                    "\(model.timesPerWeek) fois par semaine",
                     value: $model.timesPerWeek,
                     in: 1...7
                 )
             case .everyNWeeks:
                 Stepper(
-                    "Cycle de \(model.cycleWeeks) semaine\(model.cycleWeeks > 1 ? "s" : "")",
+                    "Toutes les \(model.cycleWeeks) semaines",
                     value: $model.cycleWeeks,
                     in: 1...HabitSnapshot.maxCycleWeeks
                 )
                 Stepper(
-                    "Objectif : \(model.timesPerWeek) validation\(model.timesPerWeek > 1 ? "s" : "") par cycle",
+                    "\(model.timesPerWeek) fois par cycle",
                     value: $model.timesPerWeek,
                     in: model.cycleTargetRange
                 )
             case .monthly:
                 Stepper(
-                    "Objectif : \(model.timesPerMonth) validation\(model.timesPerMonth > 1 ? "s" : "") par mois",
+                    "\(model.timesPerMonth) fois par mois",
                     value: $model.timesPerMonth,
                     in: 1...HabitSnapshot.maxMonthlyTarget
                 )
@@ -332,146 +351,74 @@ struct HabitEditorView: View {
                 EmptyView()
             }
 
-            if model.frequency == .daily || model.frequency == .specificDays {
+            if (model.frequency == .daily || model.frequency == .specificDays),
+               model.completionMode != .workout {
                 Stepper(
-                    "Objectif quotidien : \(model.dailyTarget) validation\(model.dailyTarget > 1 ? "s" : "")",
+                    model.dailyTarget > 1
+                        ? "\(model.dailyTarget) fois par jour"
+                        : "1 fois par jour",
                     value: $model.dailyTarget,
                     in: 1...HabitSnapshot.maxDailyTarget
                 )
             }
-
-            Picker("Validation", selection: $model.completionMode) {
-                ForEach(HabitCompletionMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            if model.completionMode == .quantity {
-                quantityFields
-            }
-
-            if model.completionMode == .timer {
-                Stepper(
-                    "Durée d'une validation : \(model.timerGoalMinutes) min",
-                    value: $model.timerGoalMinutes,
-                    in: 1...240
-                )
-
-                if model.frequency.usesPeriodTarget {
-                    Text(
-                        "Soit \(AppFormatters.compactDuration(seconds: model.timerGoalMinutes * model.effectivePeriodTarget * 60)) pour atteindre l'objectif de la période."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                } else if model.dailyTarget > 1 {
-                    Text(
-                        "Soit \(AppFormatters.compactDuration(seconds: model.timerGoalMinutes * model.dailyTarget * 60)) par jour au total."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-
-            Text(model.completionMode.explanation)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(model.frequency.explanation)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("Fréquence et validation")
         }
     }
 
-    private var exceptionVacationSection: some View {
+    // MARK: - Plus d'options
+
+    private var moreSection: some View {
         Section {
-            if model.exceptionDays.isEmpty {
-                Text("Aucun jour d'exception.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(model.exceptionDays.sorted(), id: \.self) { day in
-                    HStack {
-                        Label(AppFormatters.shortDate(day), systemImage: "calendar.badge.exclamationmark")
-                            .font(.subheadline)
-                        Spacer()
-                        Button(role: .destructive) {
-                            model.exceptionDays.remove(day)
-                            Haptics.impact(.light)
-                        } label: {
-                            Image(systemName: "trash")
+            DisclosureGroup("Plus d'options", isExpanded: $showingMoreOptions) {
+                TextField("Description", text: $model.details, axis: .vertical)
+                    .lineLimit(1...4)
+                    .textInputAutocapitalization(.sentences)
+
+                TextField("Objectif (ex. 30 minutes)", text: $model.goal)
+                    .textInputAutocapitalization(.sentences)
+
+                Picker("Catégorie", selection: $model.category) {
+                    ForEach(HabitCategory.selectable) { category in
+                        Text(category.title).tag(category)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Picker("Moment", selection: $model.timeOfDay) {
+                    ForEach(TimeOfDay.allCases) { moment in
+                        Text(moment.title).tag(moment)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Toggle("Lettre au lieu d'une icône", isOn: $model.usesLetterIcon)
+
+                if model.usesLetterIcon {
+                    TextField("Lettre", text: $model.letterIcon)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .onChange(of: model.letterIcon) { _, newValue in
+                            let filtered = String(newValue.prefix(2))
+                            if filtered != newValue {
+                                model.letterIcon = filtered
+                            }
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Supprimer l'exception du \(AppFormatters.shortDate(day))")
+                }
+
+                NavigationLink {
+                    ExceptionsVacationsView(model: model)
+                } label: {
+                    HStack {
+                        Text("Exceptions et vacances")
+                        Spacer()
+                        let count = model.exceptionDays.count + model.vacations.count
+                        if count > 0 {
+                            Text("\(count)")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
-
-            DatePicker(
-                "Jour d'exception",
-                selection: $newExceptionDate,
-                displayedComponents: .date
-            )
-
-            Button {
-                addException()
-            } label: {
-                Label("Ajouter ce jour d'exception", systemImage: "plus.circle")
-            }
-
-            Divider()
-
-            if model.vacations.isEmpty {
-                Text("Aucune période de vacances.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(model.vacations) { vacation in
-                    HStack {
-                        Label(vacationDescription(vacation), systemImage: "airplane")
-                            .font(.subheadline)
-                        Spacer()
-                        Button(role: .destructive) {
-                            model.vacations.removeAll { $0.id == vacation.id }
-                            Haptics.impact(.light)
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Supprimer la période \(vacationDescription(vacation))")
-                    }
-                }
-            }
-
-            DatePicker(
-                "Début des vacances",
-                selection: $newVacationStart,
-                displayedComponents: .date
-            )
-            DatePicker(
-                "Fin des vacances",
-                selection: $newVacationEnd,
-                displayedComponents: .date
-            )
-
-            Button {
-                addVacation()
-            } label: {
-                Label("Ajouter cette période de vacances", systemImage: "plus.circle")
-            }
-        } header: {
-            Text("Exceptions et vacances")
-        } footer: {
-            Text("Les jours d'exception et les périodes de vacances sont ignorés dans les occasions prévues, les séries et les taux de réussite. Ils ne comptent ni comme réussite ni comme échec.")
         }
-    }
-
-    private func vacationDescription(_ vacation: HabitVacation) -> String {
-        if Calendar.habitFlow.isDate(vacation.start, inSameDayAs: vacation.end) {
-            return AppFormatters.shortDate(vacation.start)
-        }
-        return "\(AppFormatters.shortDate(vacation.start)) – \(AppFormatters.shortDate(vacation.end))"
     }
 
     /// Garde l'objectif de période cohérent lorsqu'on change de fréquence.
@@ -495,35 +442,21 @@ struct HabitEditorView: View {
         }
     }
 
-    private func addException() {
-        let day = Calendar.habitFlow.startOfDay(for: newExceptionDate)
-        model.exceptionDays.insert(day)
-        Haptics.selection()
-    }
-
-    private func addVacation() {
-        let start = Calendar.habitFlow.startOfDay(for: newVacationStart)
-        let end = Calendar.habitFlow.startOfDay(for: newVacationEnd)
-        model.vacations.append(HabitVacation(start: start, end: end))
-        Haptics.selection()
-    }
-
     private var reminderSection: some View {
         Section {
             Toggle("Rappel", isOn: reminderBinding)
 
             if model.reminderEnabled {
                 DatePicker(
-                    "Heure principale",
+                    "Heure",
                     selection: reminderTimeBinding,
                     displayedComponents: .hourAndMinute
                 )
 
                 Toggle("Prévenir avant", isOn: reminderLeadBinding)
-
                 if model.reminderLeadMinutes > 0 {
                     Stepper(
-                        "\(model.reminderLeadMinutes) minutes avant",
+                        "\(model.reminderLeadMinutes) min avant",
                         value: $model.reminderLeadMinutes,
                         in: 5...120,
                         step: 5
@@ -531,26 +464,15 @@ struct HabitEditorView: View {
                 }
 
                 Toggle("Relancer jusqu'à validation", isOn: reminderRepeatBinding)
-
                 if model.reminderRepeatMinutes > 0 {
                     Stepper(
-                        "Toutes les \(model.reminderRepeatMinutes) minutes",
+                        "Toutes les \(model.reminderRepeatMinutes) min",
                         value: $model.reminderRepeatMinutes,
                         in: 5...120,
                         step: 5
                     )
                 }
             }
-
-            if let statusText = reminderStatusText {
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Rappel")
-        } footer: {
-            Text(reminderFooter)
         }
     }
 
@@ -604,36 +526,6 @@ struct HabitEditorView: View {
                 : 0
             Haptics.selection()
         }
-    }
-
-    private var reminderFooter: String {
-        var parts: [String] = []
-        switch model.frequency {
-        case .daily:
-            parts.append("Un rappel local chaque jour à l'heure choisie.")
-        case .specificDays:
-            parts.append("Un rappel local les jours sélectionnés, à l'heure choisie.")
-        case .weekly:
-            parts.append("Un rappel local chaque jour à l'heure choisie. La répartition des validations reste libre sur la semaine.")
-        case .everyNWeeks:
-            parts.append("Un rappel local chaque jour à l'heure choisie. La répartition des validations reste libre sur le cycle.")
-        case .monthly:
-            parts.append("Un rappel local chaque jour à l'heure choisie. La répartition des validations reste libre sur le mois.")
-        }
-
-        if model.reminderLeadMinutes > 0 {
-            parts.append("Une pré-notification arrive \(model.reminderLeadMinutes) minutes avant.")
-        }
-        if model.reminderRepeatMinutes > 0 {
-            parts.append("Une relance revient toutes les \(model.reminderRepeatMinutes) minutes jusqu'à validation de la journée.")
-        }
-        parts.append("Les relances s'arrêtent dès que l'objectif est atteint.")
-        return parts.joined(separator: " ")
-    }
-
-    private var reminderStatusText: String? {
-        guard model.reminderEnabled else { return nil }
-        return "Les rappels sont programmés uniquement lorsque l'habitude est enregistrée."
     }
 
     @MainActor
@@ -712,5 +604,136 @@ private enum EditorAlert: Identifiable {
         case .healthError: "healthError"
         case .saveError: "saveError"
         }
+    }
+}
+
+private struct ExerciseRef: Identifiable {
+    let id: UUID
+}
+
+/// Réglage détaillé d'un exercice de séance.
+private struct ExerciseEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var exercise: WorkoutExercise
+    let onDelete: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Nom de l'exercice", text: $exercise.name)
+                        .textInputAutocapitalization(.sentences)
+
+                    Picker("Type", selection: $exercise.kind) {
+                        ForEach(WorkoutExercise.Kind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if exercise.kind == .reps {
+                        Stepper(
+                            "\(exercise.clampedReps) répétitions",
+                            value: $exercise.reps,
+                            in: 1...WorkoutExercise.maxReps
+                        )
+                    } else {
+                        Stepper(
+                            WorkoutExercise.durationLabel(exercise.clampedSeconds),
+                            value: $exercise.seconds,
+                            in: WorkoutExercise.minSeconds...WorkoutExercise.maxSeconds,
+                            step: 5
+                        )
+                    }
+
+                    Stepper(
+                        exercise.clampedSets > 1 ? "\(exercise.clampedSets) séries" : "1 série",
+                        value: $exercise.sets,
+                        in: 1...WorkoutExercise.maxSets
+                    )
+                }
+
+                Section {
+                    Button("Supprimer l'exercice", role: .destructive) {
+                        onDelete()
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle(exercise.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// Jours d'exception et vacances, sortis de l'éditeur principal.
+private struct ExceptionsVacationsView: View {
+    @Bindable var model: HabitEditorViewModel
+
+    @State private var newExceptionDate = Date.now
+    @State private var newVacationStart = Date.now
+    @State private var newVacationEnd = Calendar.habitFlow.date(byAdding: .day, value: 6, to: .now) ?? .now
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(model.exceptionDays.sorted(), id: \.self) { day in
+                    Text(AppFormatters.shortDate(day))
+                }
+                .onDelete { offsets in
+                    let sorted = model.exceptionDays.sorted()
+                    for index in offsets { model.exceptionDays.remove(sorted[index]) }
+                }
+
+                DatePicker("Jour", selection: $newExceptionDate, displayedComponents: .date)
+                Button("Ajouter ce jour") {
+                    model.exceptionDays.insert(Calendar.habitFlow.startOfDay(for: newExceptionDate))
+                    Haptics.selection()
+                }
+            } header: {
+                Text("Jours d'exception")
+            }
+
+            Section {
+                ForEach(model.vacations) { vacation in
+                    Text(description(of: vacation))
+                }
+                .onDelete { offsets in
+                    model.vacations.remove(atOffsets: offsets)
+                }
+
+                DatePicker("Début", selection: $newVacationStart, displayedComponents: .date)
+                DatePicker("Fin", selection: $newVacationEnd, displayedComponents: .date)
+                Button("Ajouter ces vacances") {
+                    let start = Calendar.habitFlow.startOfDay(for: newVacationStart)
+                    let end = Calendar.habitFlow.startOfDay(for: newVacationEnd)
+                    model.vacations.append(HabitVacation(start: start, end: end))
+                    Haptics.selection()
+                }
+            } header: {
+                Text("Vacances")
+            } footer: {
+                Text("Ces jours ne comptent ni comme réussite ni comme échec.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Design.background)
+        .navigationTitle("Exceptions et vacances")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func description(of vacation: HabitVacation) -> String {
+        if Calendar.habitFlow.isDate(vacation.start, inSameDayAs: vacation.end) {
+            return AppFormatters.shortDate(vacation.start)
+        }
+        return "\(AppFormatters.shortDate(vacation.start)) – \(AppFormatters.shortDate(vacation.end))"
     }
 }

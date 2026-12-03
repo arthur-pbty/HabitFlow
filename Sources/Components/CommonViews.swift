@@ -66,14 +66,16 @@ struct ProgressRing: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.snappy(duration: 0.35), value: clamped)
 
-            VStack(spacing: 1) {
-                Text("\(Int((clamped * 100).rounded()))%")
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text("du jour")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            if size >= 70 {
+                VStack(spacing: 1) {
+                    Text("\(Int((clamped * 100).rounded()))%")
+                        .font(.title3.weight(.bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text("du jour")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .frame(width: size, height: size)

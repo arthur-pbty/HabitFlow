@@ -19,8 +19,8 @@ struct SettingsView: View {
     @State private var showingRestoreConfirmation = false
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
         return "\(version) (\(build))"
     }
 
@@ -285,22 +285,8 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-
-            Button {
-                AppRouter.shared.showWeeklyReport()
-            } label: {
-                Label("Voir le bilan de la semaine", systemImage: "chart.bar.doc.horizontal")
-            }
-
-            NavigationLink {
-                AchievementsView()
-            } label: {
-                Label("Badges", systemImage: "rosette")
-            }
         } header: {
             Text("Motivation")
-        } footer: {
-            Text("Un joker couvre un jour manqué d'une habitude quotidienne ou à jours précis, depuis sa fiche. Le jour ne compte alors ni comme réussite ni comme échec.")
         }
     }
 

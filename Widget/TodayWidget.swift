@@ -255,7 +255,7 @@ private struct HabitWidgetRow: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.callout)
                 .foregroundStyle(tint)
-        } else if habit.isQuantity || habit.isTimer {
+        } else if habit.isQuantity || habit.isTimer || (habit.isWorkout && (habit.progress ?? 0) > 0) {
             ZStack {
                 Circle()
                     .stroke(Color.secondary.opacity(0.35), lineWidth: 2)
@@ -266,6 +266,8 @@ private struct HabitWidgetRow: View {
                 Image(
                     systemName: habit.isQuantity
                         ? "plus"
+                        : habit.isWorkout
+                        ? "checkmark"
                         : ((habit.isRunning ?? false) ? "pause.fill" : "play.fill")
                 )
                 .font(.system(size: 8, weight: .bold))

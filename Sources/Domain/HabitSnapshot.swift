@@ -8,6 +8,8 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
     case timer
     /// Une quantité est cumulée (verres, pages, pas…) jusqu'à l'objectif.
     case quantity
+    /// Une séance d'exercices enchaînés (pompes, squats, gainage…).
+    case workout
 
     var id: String { rawValue }
 
@@ -16,6 +18,7 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
         case .simple: "Simple"
         case .timer: "Minuteur"
         case .quantity: "Quantité"
+        case .workout: "Séance"
         }
     }
 
@@ -27,6 +30,8 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
             "Le temps passé est compté. Chaque durée atteinte valide une fois l'habitude."
         case .quantity:
             "Une quantité est cumulée au fil de la journée (verres, pages, pas…). L'objectif atteint valide l'habitude."
+        case .workout:
+            "Une liste d'exercices à enchaîner : répétitions ou durée. La séance terminée valide l'habitude."
         }
     }
 }

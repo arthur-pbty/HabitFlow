@@ -33,6 +33,7 @@ final class HabitEditorViewModel {
     var quantityUnit: String
     var quantityStep: Int
     var healthMetric: HealthMetric
+    var workoutExercises: [WorkoutExercise]
     /// Modèle appliqué, affiché comme rappel dans l'éditeur.
     var appliedTemplateName: String?
 
@@ -57,6 +58,7 @@ final class HabitEditorViewModel {
         if timerGoalMinutes < 1 || timerGoalMinutes > 1_440 { return false }
         if cycleWeeks < 1 || cycleWeeks > HabitSnapshot.maxCycleWeeks { return false }
         if timesPerMonth < 1 || timesPerMonth > HabitSnapshot.maxMonthlyTarget { return false }
+        if completionMode == .workout, workoutExercises.isEmpty { return false }
         if completionMode == .quantity {
             if quantityGoal < 1 || quantityGoal > QuantityMath.maxGoal { return false }
             if quantityStep < 1 || quantityStep > QuantityMath.maxStep { return false }
@@ -79,6 +81,9 @@ final class HabitEditorViewModel {
         }
         if usesLetterIcon, sanitizedLetter.isEmpty {
             return "Saisissez une lettre ou choisissez un symbole."
+        }
+        if completionMode == .workout, workoutExercises.isEmpty {
+            return "Ajoutez au moins un exercice à la séance."
         }
         if completionMode == .quantity, quantityGoal < 1 {
             return "Indiquez une quantité à atteindre."
@@ -119,6 +124,7 @@ final class HabitEditorViewModel {
         self.quantityUnit = habit?.quantityUnit ?? ""
         self.quantityStep = habit?.effectiveQuantityStep ?? 1
         self.healthMetric = habit?.healthMetric ?? .none
+        self.workoutExercises = habit?.workoutExercises ?? []
     }
 
     /// Remplit le formulaire à partir d'un modèle d'habitude.
@@ -142,6 +148,7 @@ final class HabitEditorViewModel {
         quantityUnit = template.quantityUnit
         quantityStep = max(1, template.quantityStep)
         healthMetric = template.healthMetric
+        workoutExercises = template.workoutExercises
         appliedTemplateName = template.name
     }
 
@@ -216,7 +223,9 @@ final class HabitEditorViewModel {
         )
         habit.vacations = vacations
         habit.completionMode = completionMode
-        habit.dailyTarget = min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
+        habit.dailyTarget = completionMode == .workout
+            ? 1
+            : min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
         habit.timerGoalSeconds = min(
             max(timerGoalMinutes * 60, HabitSnapshot.minTimerGoalSeconds),
             HabitSnapshot.maxTimerGoalSeconds
@@ -233,6 +242,15 @@ final class HabitEditorViewModel {
         habit.quantityUnit = quantityUnit.trimmingCharacters(in: .whitespacesAndNewlines)
         habit.quantityStep = min(max(quantityStep, 1), QuantityMath.maxStep)
         habit.healthMetric = completionMode == .quantity ? healthMetric : .none
+        if completionMode == .workout {
+            habit.workoutExercises = workoutExercises
+                .prefix(WorkoutPlan.maxExercises)
+                .map { exercise in
+                    var copy = exercise.clamped
+                    copy.name = exercise.displayName
+                    return copy
+                }
+        }
         if previousMode == .timer, completionMode != .timer {
             habit.timerRunningSince = nil
         }

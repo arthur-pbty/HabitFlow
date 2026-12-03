@@ -38,6 +38,7 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
 
     var isQuantity: Bool { mode == "quantity" }
     var isTimer: Bool { mode == "timer" }
+    var isWorkout: Bool { mode == "workout" }
 
     /// Copie marquée comme validée ou non, utilisée pour l'affichage
     /// immédiat après un appui sur le widget.

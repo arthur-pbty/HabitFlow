@@ -409,6 +409,10 @@ final class NotificationService {
             let minutes = max(1, habit.effectiveTimerGoalSeconds / 60)
             return "Prenez \(minutes) min pour cette habitude."
         }
+        if habit.completionMode == .workout {
+            let names = habit.workoutExercises.prefix(3).map(\.displayName).joined(separator: ", ")
+            return names.isEmpty ? "C'est l'heure de votre séance." : "Au programme : \(names)."
+        }
         if habit.completionMode == .quantity {
             // Le contenu est figé à la programmation : on rappelle l'objectif
             // plutôt qu'une progression qui serait déjà dépassée.

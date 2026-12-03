@@ -12,6 +12,7 @@ struct HabitDetailView: View {
     @State private var now = Date.now
     @State private var showingEditor = false
     @State private var showingTimerFocus = false
+    @State private var showingWorkout = false
     @State private var activeAlert: DetailAlert?
     @State private var isDeleted = false
     @State private var journalTarget: JournalTarget?
@@ -135,14 +136,32 @@ struct HabitDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingEditor = true
+                Menu {
+                    Button {
+                        showingEditor = true
+                    } label: {
+                        Label("Modifier", systemImage: "pencil")
+                    }
+                    Button {
+                        togglePause()
+                    } label: {
+                        Label(
+                            habit.isPaused ? "Réactiver" : "Mettre en pause",
+                            systemImage: habit.isPaused ? "play.fill" : "pause.fill"
+                        )
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        activeAlert = .delete
+                    } label: {
+                        Label("Supprimer", systemImage: "trash")
+                    }
                 } label: {
-                    Image(systemName: "pencil")
+                    Image(systemName: "ellipsis.circle")
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Modifier l'habitude")
+                .accessibilityLabel("Options de l'habitude")
             }
         }
         .sheet(isPresented: $showingEditor) {
@@ -150,6 +169,11 @@ struct HabitDetailView: View {
         }
         .fullScreenCover(isPresented: $showingTimerFocus) {
             TimerFocusView(habit: habit)
+        }
+        .fullScreenCover(isPresented: $showingWorkout, onDismiss: {
+            now = .now
+        }) {
+            WorkoutSessionView(habit: habit)
         }
         .sheet(item: $journalTarget) { target in
             JournalEditorView(habit: habit, day: target.day)
@@ -186,12 +210,10 @@ struct HabitDetailView: View {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
                 header
                 todaySection
-                journalPrompt
                 statisticsSection
                 freezeSection
                 heatmapSection
                 historySection
-                managementSection
             }
             .padding(.horizontal, Design.horizontalPadding)
             .padding(.top, 8)
@@ -203,58 +225,33 @@ struct HabitDetailView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                HabitIcon(
-                    symbolName: habit.symbolName,
-                    letter: habit.displayLetter,
-                    color: tint,
-                    size: 64
-                )
+        HStack(alignment: .center, spacing: 12) {
+            HabitIcon(
+                symbolName: habit.symbolName,
+                letter: habit.displayLetter,
+                color: tint,
+                size: 44
+            )
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
-                        Text(habit.name)
-                            .font(.title2.weight(.bold))
-                            .lineLimit(2)
-                        if habit.isPaused {
-                            Text("En pause")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(.orange.opacity(0.12), in: Capsule())
-                        }
-                    }
-
-                    Text(habit.scheduleDescription)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    if !habit.goal.isEmpty {
-                        Label(habit.goal, systemImage: "target")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(tint)
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(habit.isPaused ? "En pause · \(habit.scheduleDescription)" : habit.scheduleDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(habit.isPaused ? Color.orange : Color.secondary)
+                if !habit.goal.isEmpty {
+                    Text(habit.goal)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(tint)
                 }
-
-                Spacer(minLength: 0)
+                if !habit.details.isEmpty {
+                    Text(habit.details)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            if !habit.details.isEmpty {
-                Text(habit.details)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let pausedAt = habit.pausedAt {
-                Text("En pause depuis le \(AppFormatters.shortDate(pausedAt))")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
+            Spacer(minLength: 0)
         }
-        .cardBackground()
         .accessibilityElement(children: .combine)
     }
 
@@ -266,9 +263,64 @@ struct HabitDetailView: View {
             timerCard
         } else if isDueToday, isQuantityHabit {
             quantityCard
+        } else if isDueToday, habit.completionMode == .workout {
+            workoutCard
         } else {
             todayAction
         }
+    }
+
+    // MARK: - Séance
+
+    private var workoutCard: some View {
+        let done = habit.workoutDone(on: now, calendar: calendar)
+        let steps = habit.workoutSteps
+        let finished = isTargetReachedToday
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+                ForEach(habit.workoutExercises) { exercise in
+                    let exerciseSteps = steps.filter { $0.exercise.id == exercise.id }
+                    let exerciseDone = finished || exerciseSteps.allSatisfy { $0.index < done }
+                    HStack(spacing: 10) {
+                        Image(systemName: exerciseDone ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(exerciseDone ? tint : Color.secondary.opacity(0.5))
+                        Text(exercise.displayName)
+                            .strikethrough(exerciseDone, color: .secondary)
+                            .foregroundStyle(exerciseDone ? .secondary : .primary)
+                        Spacer(minLength: 8)
+                        Text(exercise.compactLabel)
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 7)
+                }
+            }
+
+            if finished {
+                Button {
+                    toggleToday()
+                } label: {
+                    Label("Séance faite · annuler", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .tint(Color.secondary)
+            } else {
+                Button {
+                    showingWorkout = true
+                } label: {
+                    Label(done > 0 ? "Reprendre la séance" : "Commencer la séance", systemImage: "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .tint(tint)
+            }
+        }
+        .cardBackground()
     }
 
     // MARK: - Quantité
@@ -410,42 +462,6 @@ struct HabitDetailView: View {
         }
     }
 
-    // MARK: - Journal
-
-    @ViewBuilder
-    private var journalPrompt: some View {
-        if todayCount > 0 {
-            let entry = HabitService(context: context).journalCompletion(for: habit, on: now)
-            Button {
-                journalTarget = JournalTarget(day: calendar.startOfDay(for: now))
-            } label: {
-                HStack(spacing: 12) {
-                    Text(entry?.mood?.emoji ?? "📝")
-                        .font(.title2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry == nil ? "Ajouter une note du jour" : "Note du jour")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(
-                            entry.map { $0.trimmedNote.isEmpty ? ($0.mood?.title ?? "") : $0.trimmedNote }
-                                ?? "Humeur et ressenti, pour garder une trace."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .cardBackground(padding: 14)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     // MARK: - Jokers
 
     private var freezableDays: [Date] {
@@ -456,66 +472,32 @@ struct HabitDetailView: View {
         )
     }
 
-    private var recentFrozenDays: [Date] {
-        let today = calendar.startOfDay(for: now)
-        guard let limit = calendar.date(byAdding: .day, value: -30, to: today) else { return [] }
-        return habit.freezeDays.filter { $0 >= limit }.sorted(by: >)
-    }
-
+    /// Une seule ligne, seulement quand un joker est utile.
     @ViewBuilder
     private var freezeSection: some View {
         if !habit.isPaused,
            !habit.frequency.usesPeriodTarget,
            freezePolicy.perMonth > 0,
-           !freezableDays.isEmpty || !recentFrozenDays.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(
-                    title: "Jokers de série",
-                    detail: "\(freezePolicy.remaining(in: habit.freezeDays, monthContaining: now))/\(freezePolicy.perMonth) ce mois-ci"
-                )
-
-                VStack(alignment: .leading, spacing: 10) {
-                    if !freezableDays.isEmpty {
-                        Text("Un oubli ? Un joker couvre un jour manqué : il ne compte ni comme réussite ni comme échec, et votre série continue.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    ForEach(freezableDays.prefix(5), id: \.self) { day in
-                        HStack {
-                            Label(AppFormatters.relativeDay(day, calendar: calendar, now: now), systemImage: "xmark.circle")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer(minLength: 8)
-                            Button {
-                                freeze(day)
-                            } label: {
-                                Label("Joker", systemImage: "snowflake")
-                                    .font(.footnote.weight(.semibold))
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .tint(.cyan)
-                        }
-                    }
-
-                    ForEach(recentFrozenDays, id: \.self) { day in
-                        HStack {
-                            Label(AppFormatters.relativeDay(day, calendar: calendar, now: now), systemImage: "snowflake")
-                                .font(.subheadline)
-                                .foregroundStyle(.cyan)
-                            Spacer(minLength: 8)
-                            Button("Retirer") {
-                                unfreeze(day)
-                            }
-                            .font(.footnote)
-                            .buttonStyle(.borderless)
-                        }
-                    }
+           let day = freezableDays.first {
+            HStack(spacing: 10) {
+                Image(systemName: "snowflake")
+                    .foregroundStyle(.cyan)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Oubli \(AppFormatters.relativeDay(day, calendar: calendar, now: now).lowercased()) ?")
+                        .font(.subheadline.weight(.medium))
+                    Text("\(freezePolicy.remaining(in: habit.freezeDays, monthContaining: day)) joker(s) ce mois-ci")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .cardBackground(padding: 14)
+                Spacer(minLength: 8)
+                Button("Utiliser") {
+                    freeze(day)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.cyan)
             }
+            .cardBackground(padding: 14)
         }
     }
 
@@ -684,7 +666,7 @@ struct HabitDetailView: View {
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-                .tint(.secondary)
+                .tint(Color.secondary)
             } else {
                 HStack(spacing: 10) {
                     Button(action: toggleTimer) {
@@ -743,46 +725,32 @@ struct HabitDetailView: View {
     // MARK: - Statistiques
 
     private var statisticsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Statistiques")
-
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 12),
-                    GridItem(.flexible(), spacing: 12)
-                ],
-                spacing: 12
-            ) {
-                StatCard(
-                    symbol: "checkmark.circle",
-                    title: "Validations",
-                    value: "\(stats.totalCompletions)",
-                    detail: "depuis la création",
-                    tint: tint
-                )
-                StatCard(
-                    symbol: "flame",
-                    title: "Série actuelle",
-                    value: "\(stats.currentStreak)",
-                    detail: pluralized(stats.currentStreak, unit: stats.streakUnit),
-                    tint: .orange
-                )
-                StatCard(
-                    symbol: "trophy",
-                    title: "Meilleure série",
-                    value: "\(stats.bestStreak)",
-                    detail: pluralized(stats.bestStreak, unit: stats.streakUnit),
-                    tint: .yellow
-                )
-                StatCard(
-                    symbol: "percent",
-                    title: "Réussite",
-                    value: AppFormatters.percentage(stats.successRate),
-                    detail: "\(stats.successes)/\(stats.opportunities) occasions",
-                    tint: tint
-                )
-            }
+        HStack(spacing: 0) {
+            statColumn(value: "\(stats.currentStreak)", label: "Série", tint: .orange)
+            Divider().frame(height: 34)
+            statColumn(value: "\(stats.bestStreak)", label: "Record", tint: .primary)
+            Divider().frame(height: 34)
+            statColumn(value: AppFormatters.percentage(stats.successRate), label: "Réussite", tint: .primary)
+            Divider().frame(height: 34)
+            statColumn(value: "\(stats.totalCompletions)", label: "Total", tint: .primary)
         }
+        .cardBackground(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func statColumn(value: String, label: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func pluralized(_ value: Int, unit: StreakUnit) -> String {
@@ -913,8 +881,15 @@ struct HabitDetailView: View {
                     ? "Validée"
                     : (partial
                         ? "\(count) validation\(count > 1 ? "s" : "") sur \(target)"
-                        : (due ? "Prévue, non validée" : "Hors fréquence"))
+                        : (frozen ? "Joker" : (due ? "Prévue, non validée" : "Hors fréquence")))
             )
+            .contextMenu {
+                if frozen {
+                    Button("Retirer le joker", systemImage: "xmark.circle") {
+                        unfreeze(day)
+                    }
+                }
+            }
     }
 
     private func legend(color: Color, label: String) -> some View {
@@ -946,20 +921,11 @@ struct HabitDetailView: View {
 
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(
-                title: "Historique",
-                detail: historyDays.isEmpty ? nil : "\(historyDays.count) jour\(historyDays.count > 1 ? "s" : "")"
-            )
+            if !historyDays.isEmpty {
+                SectionHeader(title: "Historique")
 
-            if historyDays.isEmpty {
-                Text("Aucune validation enregistrée pour le moment.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardBackground()
-            } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(historyDays.prefix(10).enumerated()), id: \.element.id) { index, entry in
+                    ForEach(Array(historyDays.prefix(5).enumerated()), id: \.element.id) { index, entry in
                         Button {
                             journalTarget = JournalTarget(day: entry.day)
                         } label: {
@@ -1014,43 +980,13 @@ struct HabitDetailView: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Ouvre la note de cette journée")
 
-                        if index < min(historyDays.count, 10) - 1 {
+                        if index < min(historyDays.count, 5) - 1 {
                             Divider()
                         }
                     }
                 }
                 .cardBackground(padding: 14)
             }
-        }
-    }
-
-    // MARK: - Gestion
-
-    private var managementSection: some View {
-        VStack(spacing: 10) {
-            Button {
-                togglePause()
-            } label: {
-                Label(
-                    habit.isPaused ? "Réactiver l'habitude" : "Mettre en pause",
-                    systemImage: habit.isPaused ? "play.fill" : "pause.fill"
-                )
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-
-            Button(role: .destructive) {
-                activeAlert = .delete
-            } label: {
-                Label("Supprimer l'habitude", systemImage: "trash")
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
-            .tint(.red)
         }
     }
 

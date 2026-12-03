@@ -48,21 +48,6 @@ struct RootView: View {
             }
             .tag(AppTab.statistics)
 
-            NavigationStack {
-                CalendarView()
-            }
-            .tabItem {
-                Label("Calendrier", systemImage: "calendar")
-            }
-            .tag(AppTab.calendar)
-
-            NavigationStack {
-                SettingsView()
-            }
-            .tabItem {
-                Label("Réglages", systemImage: "gearshape")
-            }
-            .tag(AppTab.settings)
         }
         .tint(.accentColor)
         .task {
@@ -89,6 +74,9 @@ struct RootView: View {
         }
         .fullScreenCover(item: $router.pendingTimerHabit) { habit in
             TimerFocusView(habit: habit)
+        }
+        .fullScreenCover(item: $router.pendingWorkoutHabit) { habit in
+            WorkoutSessionView(habit: habit)
         }
         .sheet(isPresented: $router.isShowingWeeklyReport) {
             WeeklyReportView()
