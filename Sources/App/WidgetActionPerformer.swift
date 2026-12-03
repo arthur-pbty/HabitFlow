@@ -18,6 +18,8 @@ enum WidgetActionPerformer {
             switch habit.completionMode {
             case .simple:
                 try service.toggleCompletion(for: habit, on: now)
+            case .limit:
+                try service.addLimitQuantity(habit.effectiveQuantityStep, for: habit, on: now)
             case .quit:
                 // Un appui sur le widget ne doit pas déclarer une rechute.
                 if !habit.isTargetReached(on: now) {
@@ -65,5 +67,25 @@ enum WidgetActionPerformer {
         for habitID in WidgetPendingActions.drain() {
             perform(habitID: habitID)
         }
+        if WorkoutLaunchRequest.take() {
+            startNextWorkout()
+        }
+    }
+
+    /// Ouvre la séance du jour (la première non terminée).
+    static func startNextWorkout(now: Date = .now) {
+        let context = AppEnvironment.shared.container.mainContext
+        let descriptor = FetchDescriptor<Habit>(
+            sortBy: [SortDescriptor(\Habit.sortOrder), SortDescriptor(\Habit.createdAt)]
+        )
+        let workouts = ((try? context.fetch(descriptor)) ?? []).filter {
+            $0.completionMode == .workout && !$0.isPaused && $0.isDue(on: now, now: now)
+        }
+        guard let habit = workouts.first(where: { !$0.isCompleted(on: now) }) ?? workouts.first else {
+            AppRouter.shared.showToday()
+            return
+        }
+        AppRouter.shared.showToday()
+        AppRouter.shared.startWorkout(habit)
     }
 }

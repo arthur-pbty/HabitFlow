@@ -195,8 +195,8 @@ enum BackupService {
 
     private static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.7.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
+            ?? "1.8.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "9"
         return "\(version) (\(build))"
     }
 }

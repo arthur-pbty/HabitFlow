@@ -97,7 +97,7 @@ struct RootView: View {
     /// Valide les journées sans rechute des habitudes « à arrêter ».
     private func syncQuitHabits() {
         let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
-        guard habits.contains(where: { $0.completionMode == .quit }) else { return }
+        guard habits.contains(where: { $0.completionMode == .quit || $0.completionMode == .limit }) else { return }
         try? HabitService(context: context).syncQuitHabits(habits)
     }
 
@@ -105,6 +105,11 @@ struct RootView: View {
         WidgetUpdater.refresh(habits: habits)
         LiveActivityManager.shared.syncAll(habits: habits)
         AchievementCenter.shared.evaluate(habits: habits)
+        let current = habits
+        let streakAlert = preferences.streakAlertEnabled
+        Task {
+            await NotificationService.shared.scheduleStreakRisk(habits: current, enabled: streakAlert)
+        }
     }
 
     /// Synchronise les rappels avec les habitudes, sans jamais demander

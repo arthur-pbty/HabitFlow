@@ -484,4 +484,22 @@ struct HabitFlowPersistenceTests {
         try service.syncQuitHabits([habit])
         #expect(!habit.isCompleted(on: .now))
     }
+
+    @Test("Une habitude limite reste validée tant qu'on ne dépasse pas")
+    func limitHabit() throws {
+        let store = try makeStore()
+        let habit = Habit(name: "Café", createdAt: day(daysAgo: 2), completionMode: .limit, quantityGoal: 2)
+        store.context.insert(habit)
+        try store.context.save()
+        let service = HabitService(context: store.context)
+
+        try service.syncQuitHabits([habit])
+        #expect(habit.isCompleted(on: .now))
+        #expect(try service.addLimitQuantity(2, for: habit))
+        #expect(habit.isCompleted(on: .now))
+        #expect(!(try service.addLimitQuantity(1, for: habit)))
+        #expect(!habit.isCompleted(on: .now))
+        #expect(try service.addLimitQuantity(-1, for: habit))
+        #expect(habit.isCompleted(on: .now))
+    }
 }

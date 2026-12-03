@@ -135,6 +135,9 @@ enum WidgetUpdater {
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.weekWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.streakWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.workoutWidgetKind)
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: HabitFlowShared.nextHabitControlKind)
+        }
     }
 
     static func refresh(context: ModelContext, now: Date = .now) {
@@ -159,6 +162,11 @@ enum WidgetUpdater {
                 done: habit.workoutDone(on: date, calendar: calendar),
                 exercises: habit.workoutSessionExercises(on: date, calendar: calendar)
             )
+        case .limit:
+            return QuantityMath.fraction(
+                amount: habit.quantity(on: date, calendar: calendar),
+                goal: habit.effectiveQuantityGoal
+            )
         case .simple, .quit:
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
             let target = habit.frequency.usesPeriodTarget
@@ -182,6 +190,9 @@ enum WidgetUpdater {
             guard done < steps.count else { return nil }
             let next = steps[done]
             return "Suivant : \(next.exercise.displayName) \(next.exercise.compactLabel)"
+        }
+        if habit.completionMode == .limit {
+            return habit.limitLabel(on: date, calendar: calendar)
         }
         if habit.completionMode == .quit {
             let days = habit.quitDays(now: date)

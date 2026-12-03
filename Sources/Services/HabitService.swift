@@ -67,6 +67,11 @@ struct HabitService {
         case .quit:
             clearRelapses(for: habit, on: day)
             addSimpleCompletion(for: habit, on: day)
+        case .limit:
+            if habit.isLimitExceeded(on: day, calendar: calendar) {
+                habit.setQuantity(habit.effectiveQuantityGoal, on: day, calendar: calendar)
+            }
+            addSimpleCompletion(for: habit, on: day)
         case .workout:
             if addSimpleCompletion(for: habit, on: day) {
                 habit.setWorkoutDone(habit.workoutStepCount(on: day, calendar: calendar), on: day, calendar: calendar)
@@ -101,6 +106,11 @@ struct HabitService {
                     added = addSimpleCompletion(for: habit, on: date)
                 case .quit:
                     clearRelapses(for: habit, on: date)
+                    added = addSimpleCompletion(for: habit, on: date)
+                case .limit:
+                    if habit.isLimitExceeded(on: date, calendar: calendar) {
+                        habit.setQuantity(habit.effectiveQuantityGoal, on: date, calendar: calendar)
+                    }
                     added = addSimpleCompletion(for: habit, on: date)
                 case .workout:
                     added = addSimpleCompletion(for: habit, on: date)
@@ -206,6 +216,10 @@ struct HabitService {
     /// - Returns: `true` si une nouvelle validation a été atteinte.
     @discardableResult
     func addQuantity(_ amount: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+        if habit.completionMode == .limit {
+            _ = try addLimitQuantity(amount, for: habit, on: date)
+            return false
+        }
         guard habit.completionMode == .quantity else { return false }
         let day = calendar.startOfDay(for: date)
         guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
@@ -456,15 +470,45 @@ struct HabitService {
         try context.save()
     }
 
+    /// Ajoute (ou retire, si négatif) une quantité à une habitude « limite ».
+    ///
+    /// - Returns: `true` si la limite est toujours respectée.
+    @discardableResult
+    func addLimitQuantity(_ amount: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+        guard habit.completionMode == .limit else { return true }
+        let day = calendar.startOfDay(for: date)
+        guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
+        let updated = min(max(0, habit.quantity(on: day, calendar: calendar) + amount), QuantityMath.maxGoal * 10)
+        habit.setQuantity(updated, on: day, calendar: calendar)
+        let within = updated <= habit.effectiveQuantityGoal
+        let dayCompletions = completions(for: habit, on: day)
+        if within {
+            if dayCompletions.isEmpty, habit.isDue(on: day, now: .now, calendar: calendar) {
+                addSimpleCompletion(for: habit, on: day)
+            }
+        } else {
+            for completion in dayCompletions {
+                context.delete(completion)
+            }
+        }
+        habit.updatedAt = .now
+        try context.save()
+        return within
+    }
+
     /// Valide automatiquement chaque journée sans rechute des habitudes
-    /// « à arrêter », jusqu'à aujourd'hui inclus.
+    /// « à arrêter », et chaque journée sous la limite des habitudes
+    /// « limite », jusqu'à aujourd'hui inclus.
     func syncQuitHabits(_ habits: [Habit], now: Date = .now) throws {
         let engine = SchedulingEngine(calendar: calendar)
         let today = calendar.startOfDay(for: now)
         var changed = false
-        for habit in habits where habit.completionMode == .quit && !habit.isPaused {
+        for habit in habits where (habit.completionMode == .quit || habit.completionMode == .limit) && !habit.isPaused {
             let snapshot = habit.snapshot
-            let relapseDays = Set(habit.quitRelapses.map { calendar.startOfDay(for: $0) })
+            var relapseDays = Set(habit.quitRelapses.map { calendar.startOfDay(for: $0) })
+            if habit.completionMode == .limit {
+                relapseDays = Set(habit.quantityProgress.filter { $0.value > habit.effectiveQuantityGoal }.keys)
+            }
             let created = calendar.startOfDay(for: habit.createdAt)
             let earliest = calendar.date(byAdding: .day, value: -400, to: today) ?? created
             var day = max(created, earliest)
@@ -630,6 +674,10 @@ struct HabitService {
         }
         if habit.completionMode == .quantity {
             habit.setQuantity(0, on: day, calendar: calendar)
+        }
+        if habit.completionMode == .limit, !habit.isLimitExceeded(on: day, calendar: calendar) {
+            // Décocher une journée « limite » revient à la marquer dépassée.
+            habit.setQuantity(habit.effectiveQuantityGoal + 1, on: day, calendar: calendar)
         }
         if habit.completionMode == .quit, !habit.hasRelapse(on: day, calendar: calendar) {
             let instant = calendar.isDateInToday(day)

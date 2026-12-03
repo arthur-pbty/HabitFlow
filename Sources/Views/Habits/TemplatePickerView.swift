@@ -59,6 +59,8 @@ private struct TemplateRow: View {
             parts.append("\(template.quantityGoal) \(template.quantityUnit)")
         case .workout:
             parts.append(WorkoutPlan.summary(for: template.workoutExercises))
+        case .limit:
+            parts.append("max \(template.quantityGoal) \(template.quantityUnit)")
         case .simple, .quit:
             break
         }

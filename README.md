@@ -17,10 +17,13 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (67 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (70 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
+>
+> Version 1.8.0 (build 9) : programmes d'exercices, « Ton année »,
+> alerte série en danger, habitudes avec limite, Centre de contrôle.
 >
 > Version 1.7.0 (build 8) : séance sur l'écran verrouillé, Siri, mode
 > « au max », échauffement, habitudes à arrêter, enchaînements, constats,
@@ -55,6 +58,20 @@ ne dépend d'aucun service externe.
 12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
+
+### Nouveautés 1.8.0
+
+- **Programmes tout prêts** (remise en forme, abdos, haut/bas du corps,
+  cardio, test de max) et conseil « Comment faire ? » pendant la séance.
+- **Ton année** : récapitulatif annuel partageable en image (validations,
+  jours actifs, meilleur mois, habitude phare, exercice favori), mis en avant
+  dans Progrès en décembre et début janvier.
+- **Série en danger** : une alerte à 20 h 30, seulement si une série de
+  3 jours ou plus risque de casser (désactivable dans Réglages).
+- **Habitudes avec limite** (« 2 cafés maximum ») : la journée est réussie
+  tant que la limite est respectée.
+- **Centre de contrôle et bouton Action** (iOS 18) : « Prochaine habitude »
+  et « Lancer la séance ».
 
 ### Nouveautés 1.7.0
 

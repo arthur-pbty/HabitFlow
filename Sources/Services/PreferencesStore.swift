@@ -11,6 +11,7 @@ final class PreferencesStore {
         static let weeklyReportEnabled = "habitflow.preferences.weeklyReportEnabled"
         static let dashboardCategory = "habitflow.preferences.dashboardCategory"
         static let accent = "habitflow.preferences.accent"
+        static let streakAlert = "habitflow.preferences.streakAlert"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -55,6 +56,13 @@ final class PreferencesStore {
         }
     }
 
+    /// Rappel du soir quand une série risque de casser.
+    var streakAlertEnabled: Bool {
+        didSet {
+            defaults.set(streakAlertEnabled, forKey: Keys.streakAlert)
+        }
+    }
+
     var freezePolicy: StreakFreezePolicy {
         StreakFreezePolicy(perMonth: freezesPerMonth)
     }
@@ -75,6 +83,7 @@ final class PreferencesStore {
         self.dashboardCategory = defaults.string(forKey: Keys.dashboardCategory)
             .flatMap(HabitCategory.init(rawValue:))
         self.accent = AccentTheme(rawValue: defaults.string(forKey: Keys.accent) ?? "") ?? .green
+        self.streakAlertEnabled = defaults.object(forKey: Keys.streakAlert) as? Bool ?? true
     }
 
     func resetToDefaults() {
@@ -84,7 +93,9 @@ final class PreferencesStore {
         weeklyReportEnabled = false
         dashboardCategory = nil
         accent = .green
+        streakAlertEnabled = true
         defaults.removeObject(forKey: Keys.accent)
+        defaults.removeObject(forKey: Keys.streakAlert)
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.notificationsExplained)
         defaults.removeObject(forKey: Keys.freezesPerMonth)

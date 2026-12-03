@@ -18,6 +18,13 @@ struct StatisticsView: View {
     }
 
     @State private var showingMonthlySummary = false
+    @State private var showingYearReview = false
+
+    /// En décembre et début janvier, le récap annuel est mis en avant.
+    private var isYearReviewSeason: Bool {
+        let components = calendar.dateComponents([.month, .day], from: .now)
+        return components.month == 12 || (components.month == 1 && (components.day ?? 1) <= 15)
+    }
 
     var body: some View {
         ScrollView {
@@ -30,6 +37,9 @@ struct StatisticsView: View {
                     )
                     .padding(.top, 24)
                 } else {
+                    if isYearReviewSeason {
+                        yearReviewBanner
+                    }
                     overviewSection
                     motivationSection
                     insightsSection
@@ -48,16 +58,28 @@ struct StatisticsView: View {
         .sheet(isPresented: $showingMonthlySummary) {
             MonthlySummaryView()
         }
+        .sheet(isPresented: $showingYearReview) {
+            YearReviewView()
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingMonthlySummary = true
+                Menu {
+                    Button {
+                        showingMonthlySummary = true
+                    } label: {
+                        Label("Résumé du mois", systemImage: "calendar")
+                    }
+                    Button {
+                        showingYearReview = true
+                    } label: {
+                        Label("Ton année \(String(YearReviewView.defaultYear()))", systemImage: "sparkles")
+                    }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Partager le résumé du mois")
+                .accessibilityLabel("Partager un récapitulatif")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
@@ -91,6 +113,41 @@ struct StatisticsView: View {
             .filter { !$0.isUnlocked }
             .max { $0.fraction < $1.fraction }
         return (progress.filter(\.isUnlocked).count, progress.count, next)
+    }
+
+    // MARK: - Ton année
+
+    private var yearReviewBanner: some View {
+        Button {
+            showingYearReview = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.title2)
+                    .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ton année \(String(YearReviewView.defaultYear())) est prête")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text("Tes chiffres clés, à partager")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: "#1F3A5F"), Color(hex: "#3E9C7A")],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Constats

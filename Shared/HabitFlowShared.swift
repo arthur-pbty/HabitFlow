@@ -16,6 +16,9 @@ enum HabitFlowShared {
     static let streakWidgetKind = "HabitFlowStreakWidget"
     /// Identifiant du widget « Séance ».
     static let workoutWidgetKind = "HabitFlowWorkoutWidget"
+    /// Contrôles du Centre de contrôle et du bouton Action (iOS 18).
+    static let nextHabitControlKind = "fr.arthurp.habitflow.control.nextHabit"
+    static let workoutControlKind = "fr.arthurp.habitflow.control.workout"
     /// Clé de l'instantané JSON dans le stockage partagé.
     static let snapshotKey = "habitflow.widget.snapshot.v1"
     /// Schéma d'URL pour ouvrir une habitude depuis le widget ou une notification.
@@ -43,6 +46,7 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     var isQuantity: Bool { mode == "quantity" }
     var isTimer: Bool { mode == "timer" }
     var isWorkout: Bool { mode == "workout" }
+    var isLimit: Bool { mode == "limit" }
 
     /// Copie marquée comme validée ou non, utilisée pour l'affichage
     /// immédiat après un appui sur le widget.
@@ -53,7 +57,7 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
             symbolName: symbolName,
             letterIcon: letterIcon,
             colorHex: colorHex,
-            isCompleted: isQuantity || isTimer || isWorkout ? isCompleted : !isCompleted,
+            isCompleted: isQuantity || isTimer || isWorkout || isLimit ? isCompleted : !isCompleted,
             detail: detail,
             mode: mode,
             progress: progress,

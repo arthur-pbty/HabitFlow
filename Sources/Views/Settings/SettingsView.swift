@@ -27,8 +27,8 @@ struct SettingsView: View {
     @Query private var allHabits: [Habit]
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "9"
         return "\(version) (\(build))"
     }
 
@@ -434,6 +434,15 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            Toggle(isOn: streakAlertBinding) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Série en danger", systemImage: "flame")
+                    Text("À 20 h 30, seulement si une série de 3 jours ou plus risque de casser")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         } header: {
             Text("Motivation")
         }
@@ -445,6 +454,19 @@ struct SettingsView: View {
         } set: { newValue in
             preferences.freezesPerMonth = min(max(newValue, 0), StreakFreezePolicy.maxPerMonth)
             Haptics.selection()
+        }
+    }
+
+    private var streakAlertBinding: Binding<Bool> {
+        Binding {
+            preferences.streakAlertEnabled
+        } set: { enabled in
+            preferences.streakAlertEnabled = enabled
+            Haptics.selection()
+            let habits = allHabits
+            Task {
+                await NotificationService.shared.scheduleStreakRisk(habits: habits, enabled: enabled)
+            }
         }
     }
 

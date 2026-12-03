@@ -380,6 +380,11 @@ struct DashboardView: View {
             if habit.completionMode == .quit, habit.isTargetReached(on: now) {
                 relapseHabit = habit
                 return
+            } else if habit.completionMode == .limit {
+                let within = try service.addLimitQuantity(habit.effectiveQuantityStep, for: habit, on: now)
+                if within { Haptics.impact(.light) } else { Haptics.warning() }
+                withAnimation(.snappy(duration: 0.25)) { now = .now }
+                return
             } else if habit.completionMode == .workout, !habit.isTargetReached(on: now) {
                 AppRouter.shared.startWorkout(habit)
                 return

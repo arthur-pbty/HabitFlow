@@ -12,6 +12,7 @@ struct HabitEditorView: View {
     @State private var model: HabitEditorViewModel
     @State private var showingSymbolPicker = false
     @State private var showingTemplates = false
+    @State private var showingLibrary = false
     @State private var showingMoreOptions = false
     @State private var activeAlert: EditorAlert?
     @State private var quickExercise = ""
@@ -30,7 +31,7 @@ struct HabitEditorView: View {
                 }
                 identitySection
                 typeSection
-                if model.completionMode != .quit {
+                if model.completionMode != .quit && model.completionMode != .limit {
                     frequencySection
                 }
                 reminderSection
@@ -65,6 +66,11 @@ struct HabitEditorView: View {
                 TemplatePickerView { template in
                     model.apply(template)
                     Haptics.success()
+                }
+            }
+            .sheet(isPresented: $showingLibrary) {
+                WorkoutLibraryView { program in
+                    applyProgram(program)
                 }
             }
             .sheet(item: $editingExercise) { ref in
@@ -187,11 +193,33 @@ struct HabitEditorView: View {
                 )
             case .quantity:
                 quantityFields
+            case .limit:
+                limitFields
             case .workout:
                 workoutFields
             }
         } footer: {
             Text(model.completionMode.explanation)
+        }
+    }
+
+    @ViewBuilder
+    private var limitFields: some View {
+        HStack {
+            Text("Maximum par jour")
+            Spacer(minLength: 12)
+            TextField("Quantité", value: $model.quantityGoal, format: .number)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 110)
+        }
+        HStack {
+            Text("Unité")
+            Spacer(minLength: 12)
+            TextField("cafés, heures…", text: $model.quantityUnit)
+                .multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+                .frame(maxWidth: 170)
         }
     }
 
@@ -302,6 +330,12 @@ struct HabitEditorView: View {
             }
         }
 
+        Button {
+            showingLibrary = true
+        } label: {
+            Label("Choisir un programme tout prêt", systemImage: "books.vertical")
+        }
+
         if model.workoutExercises.isEmpty {
             Button("Exemple : 20 pompes, 20 squats, 1 min de gainage") {
                 model.workoutExercises = WorkoutPlan.example
@@ -344,6 +378,22 @@ struct HabitEditorView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Remplace la séance en cours d'édition par un programme de la
+    /// bibliothèque, ou l'ajoute à la rotation si elle est déjà remplie.
+    private func applyProgram(_ program: WorkoutProgram) {
+        if !model.workoutExercises.isEmpty, model.workoutRoutines.count < WorkoutRoutine.maxRoutines {
+            model.addRoutine()
+        }
+        model.workoutExercises = program.freshExercises()
+        if model.workoutRoutines.indices.contains(model.selectedRoutineIndex) {
+            model.workoutRoutines[model.selectedRoutineIndex].name = program.name
+        }
+        if model.name.trimmingCharacters(in: .whitespaces).isEmpty {
+            model.name = program.name
+        }
+        Haptics.success()
     }
 
     private var routineNameBinding: Binding<String> {

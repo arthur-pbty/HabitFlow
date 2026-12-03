@@ -76,6 +76,12 @@ enum HabitTemplateLibrary {
             ]
         ),
         HabitTemplate(
+            id: "coffee", name: "Café", details: "Pas plus de deux tasses par jour.",
+            goal: "", symbolName: "cup.and.saucer.fill", colorHex: "#9C6B3E",
+            category: .health, timeOfDay: .anytime, frequency: .daily,
+            completionMode: .limit, quantityGoal: 2, quantityUnit: "tasses", quantityStep: 1
+        ),
+        HabitTemplate(
             id: "nosmoke", name: "Arrêter de fumer", details: "Chaque jour sans cigarette compte tout seul.",
             goal: "", symbolName: "nosign", colorHex: "#5B7CD6",
             category: .health, timeOfDay: .anytime, frequency: .daily,

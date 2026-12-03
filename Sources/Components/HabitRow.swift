@@ -34,7 +34,22 @@ struct HabitRow: View {
 
             Button(action: onToggle) {
                 Group {
-                    if habit.completionMode == .quantity || habit.completionMode == .workout, !isCompleted {
+                    if habit.completionMode == .limit {
+                        let exceeded = habit.isLimitExceeded(on: now)
+                        ZStack {
+                            Circle()
+                                .stroke(Color.secondary.opacity(0.3), lineWidth: 2.5)
+                            Circle()
+                                .trim(from: 0, to: min(1, quantityFraction))
+                                .stroke(exceeded ? Color.orange : tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Image(systemName: exceeded ? "exclamationmark" : "plus")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(exceeded ? Color.orange : tint)
+                        }
+                        .frame(width: 25, height: 25)
+                        .animation(.snappy(duration: 0.25), value: quantityFraction)
+                    } else if habit.completionMode == .quantity || habit.completionMode == .workout, !isCompleted {
                         ZStack {
                             Circle()
                                 .stroke(Color.secondary.opacity(0.3), lineWidth: 2.5)
@@ -73,6 +88,9 @@ struct HabitRow: View {
         if habit.completionMode == .workout {
             return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutSessionExercises(on: now))
         }
+        if habit.completionMode == .limit {
+            return QuantityMath.fraction(amount: habit.quantity(on: now), goal: habit.effectiveQuantityGoal)
+        }
         return QuantityMath.fraction(
             amount: habit.quantity(on: now),
             goal: habit.dailyQuantityGoal
@@ -80,6 +98,9 @@ struct HabitRow: View {
     }
 
     private var accessibilityAction: String {
+        if habit.completionMode == .limit {
+            return "Ajouter \(habit.effectiveQuantityStep) \(habit.displayQuantityUnit) à \(habit.name)"
+        }
         if habit.completionMode == .quit {
             return isCompleted ? "J'ai craqué pour \(habit.name)" : "Valider la journée sans \(habit.name)"
         }
@@ -114,6 +135,8 @@ struct HabitRow: View {
             return done > 0
                 ? "\(prefix)\(done)/\(habit.workoutStepCount(on: now)) étapes"
                 : prefix + WorkoutPlan.summary(for: exercises)
+        case .limit:
+            return habit.limitLabel(on: now)
         case .quit:
             let days = habit.quitDays(now: now)
             if !isCompleted { return "Rechute aujourd'hui · on repart" }

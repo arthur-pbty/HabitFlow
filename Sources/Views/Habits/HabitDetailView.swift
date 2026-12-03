@@ -272,8 +272,76 @@ struct HabitDetailView: View {
             workoutCard
         } else if habit.completionMode == .quit {
             quitCard
+        } else if habit.completionMode == .limit {
+            limitCard
         } else {
             todayAction
+        }
+    }
+
+    // MARK: - Limite
+
+    private var limitCard: some View {
+        let amount = habit.quantity(on: now, calendar: calendar)
+        let limit = habit.effectiveQuantityGoal
+        let exceeded = amount > limit
+        let color: Color = exceeded ? .orange : tint
+        return VStack(spacing: 14) {
+            VStack(spacing: 2) {
+                Text("\(amount)")
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+                    .contentTransition(.numericText())
+                Text("sur \(limit) \(habit.displayQuantityUnit) maximum")
+                    .font(.headline)
+                Text(exceeded ? "Limite dépassée aujourd'hui" : (amount == limit ? "Limite atteinte, on s'arrête là" : "Encore \(limit - amount) possible(s)"))
+                    .font(.subheadline)
+                    .foregroundStyle(exceeded ? Color.orange : .secondary)
+            }
+            .frame(maxWidth: .infinity)
+
+            ProgressView(value: QuantityMath.fraction(amount: amount, goal: limit))
+                .tint(color)
+
+            HStack(spacing: 10) {
+                Button {
+                    changeLimit(-habit.effectiveQuantityStep)
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .frame(width: 56, height: 50)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(amount == 0)
+                .accessibilityLabel("Retirer \(habit.effectiveQuantityStep)")
+
+                Button {
+                    changeLimit(habit.effectiveQuantityStep)
+                } label: {
+                    Label("+\(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)", systemImage: "plus")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .cardBackground(padding: 18)
+    }
+
+    private func changeLimit(_ amount: Int) {
+        do {
+            let within = try HabitService(context: context).addLimitQuantity(amount, for: habit, on: now)
+            if within { Haptics.selection() } else { Haptics.warning() }
+            withAnimation(.snappy(duration: 0.2)) {
+                now = .now
+            }
+        } catch {
+            activeAlert = .error(error.localizedDescription)
         }
     }
 

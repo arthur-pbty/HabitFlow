@@ -26,6 +26,7 @@ struct WorkoutSessionView: View {
     /// Chrono montant d'un exercice « au maximum » en durée.
     @State private var stopwatchStart: Date?
     @State private var stopwatchAccumulated = 0
+    @State private var showingTip = false
     @State private var increaseHandled = false
     @State private var errorMessage: String?
 
@@ -169,6 +170,29 @@ struct WorkoutSessionView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
+
+            if let tip = WorkoutLibrary.tip(for: step.exercise.name) {
+                Button {
+                    withAnimation(.snappy) { showingTip.toggle() }
+                } label: {
+                    Label(showingTip ? "Masquer le conseil" : "Comment faire ?", systemImage: "info.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                if showingTip {
+                    Text(tip)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(12)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
 
             if step.exercise.kind == .reps {
                 repsCounter(target: step.exercise.clampedReps, isMax: step.exercise.isMaxEffort, record: record(for: step.exercise))

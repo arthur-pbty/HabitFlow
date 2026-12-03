@@ -489,6 +489,23 @@ extension Habit {
         workoutAutoProgress && workoutSessionsSinceIncrease >= WorkoutPlan.sessionsBeforeIncrease
     }
 
+    // MARK: - Limite
+
+    /// La limite du jour est-elle dépassée ?
+    func isLimitExceeded(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        quantity(on: date, calendar: calendar) > effectiveQuantityGoal
+    }
+
+    /// « 1/2 cafés max » ou « Limite dépassée : 3/2 cafés ».
+    func limitLabel(on date: Date, calendar: Calendar = .habitFlow) -> String {
+        let amount = quantity(on: date, calendar: calendar)
+        let unit = displayQuantityUnit
+        let suffix = unit.isEmpty ? "" : " \(unit)"
+        return amount > effectiveQuantityGoal
+            ? "Limite dépassée : \(amount)/\(effectiveQuantityGoal)\(suffix)"
+            : "\(amount)/\(effectiveQuantityGoal)\(suffix) max"
+    }
+
     // MARK: - À arrêter
 
     /// Instants où l'utilisateur a indiqué avoir craqué.

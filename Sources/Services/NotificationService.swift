@@ -322,7 +322,7 @@ final class NotificationService {
         case .timer: content.categoryIdentifier = Category.timer
         case .quantity: content.categoryIdentifier = Category.quantity
         case .workout: content.categoryIdentifier = Category.workout
-        case .simple, .quit: content.categoryIdentifier = Category.simple
+        case .simple, .quit, .limit: content.categoryIdentifier = Category.simple
         }
         content.userInfo = ["habitID": habit.id.uuidString]
         return content
@@ -376,6 +376,45 @@ final class NotificationService {
             trigger: trigger
         )
         await add(request)
+    }
+
+    // MARK: - Série en danger
+
+    private static let streakRiskIdentifiers = ["habitflow.streakRisk.today", "habitflow.streakRisk.tomorrow"]
+
+    /// Une seule alerte le soir (20 h 30), seulement si une série d'au moins
+    /// 3 jours risque de casser. Replanifiée à chaque changement.
+    func scheduleStreakRisk(habits: [Habit], enabled: Bool, now: Date = .now) async {
+        center.removePendingNotificationRequests(withIdentifiers: Self.streakRiskIdentifiers)
+        guard enabled else { return }
+        let status = await authorizationStatus()
+        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+
+        let calendar = Calendar.habitFlow
+        let snapshots = habits.filter { !$0.isPaused }.map(\.snapshot)
+        let today = calendar.startOfDay(for: now)
+        for (offset, identifier) in Self.streakRiskIdentifiers.enumerated() {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  let fire = calendar.date(
+                      bySettingHour: StreakRisk.defaultHour,
+                      minute: StreakRisk.defaultMinute,
+                      second: 0,
+                      of: day
+                  ),
+                  fire > now
+            else { continue }
+            let items = StreakRisk.atRisk(snapshots, now: fire, calendar: calendar)
+            guard let body = StreakRisk.message(for: items) else { continue }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Série en danger 🔥"
+            content.body = body
+            content.sound = .default
+            content.threadIdentifier = "habitflow.streak"
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            await add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+        }
     }
 
     // MARK: - Suppression

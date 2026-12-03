@@ -115,4 +115,52 @@ final class ProgressionTests: XCTestCase {
         XCTAssertTrue(engine.insights(habits: [], completionTimes: [], dayMoods: [:], now: today).isEmpty)
         XCTAssertNil(engine.timeOfDay([today], now: today))
     }
+
+    func testYearReviewCountsTheYear() {
+        let calendar = Calendar.habitFlow
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 12))!
+        let created = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+        var days: Set<Date> = []
+        for offset in 0..<10 {
+            days.insert(calendar.date(byAdding: .day, value: offset, to: calendar.date(from: DateComponents(year: 2026, month: 3, day: 1))!)!)
+        }
+        days.insert(calendar.date(from: DateComponents(year: 2025, month: 6, day: 1))!)
+        let habit = HabitSnapshot(id: UUID(), name: "Lecture", createdAt: created, frequency: .daily, completions: days)
+        let log = [WorkoutLogEntry(day: now, exerciseID: UUID(), exerciseName: "Pompes", kind: .reps, value: 30, step: 0)]
+        let review = YearReviewBuilder(calendar: calendar).review(habits: [habit], workoutLog: log, year: 2026, now: now)
+        XCTAssertEqual(review?.completions, 10)
+        XCTAssertEqual(review?.longestActiveRun, 10)
+        XCTAssertEqual(review?.bestMonth, 3)
+        XCTAssertEqual(review?.topHabits.first?.name, "Lecture")
+        XCTAssertEqual(review?.favoriteExercise, "Pompes")
+        XCTAssertEqual(review?.favoriteExerciseTotal, 30)
+    }
+
+    func testStreakRiskOnlyForRealStreaks() {
+        let calendar = Calendar.habitFlow
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 20, minute: 30))!
+        let today = calendar.startOfDay(for: now)
+        let lastDays = Set((1...4).map { calendar.date(byAdding: .day, value: -$0, to: today)! })
+        let created = calendar.date(byAdding: .day, value: -10, to: today)!
+        let atRisk = HabitSnapshot(id: UUID(), name: "Sport", createdAt: created, frequency: .daily, completions: lastDays)
+        let done = HabitSnapshot(id: UUID(), name: "Eau", createdAt: created, frequency: .daily, completions: lastDays.union([today]))
+        let young = HabitSnapshot(id: UUID(), name: "Lecture", createdAt: created, frequency: .daily,
+                                  completions: [calendar.date(byAdding: .day, value: -1, to: today)!])
+        let items = StreakRisk.atRisk([atRisk, done, young], now: now, calendar: calendar)
+        XCTAssertEqual(items.map(\.name), ["Sport"])
+        XCTAssertEqual(items.first?.streak, 4)
+        XCTAssertNotNil(StreakRisk.message(for: items))
+        XCTAssertNil(StreakRisk.message(for: []))
+    }
+
+    func testWorkoutLibraryTips() {
+        XCTAssertNotNil(WorkoutLibrary.tip(for: "Pompes"))
+        XCTAssertNotNil(WorkoutLibrary.tip(for: "pompes larges"))
+        XCTAssertNil(WorkoutLibrary.tip(for: "Yoga du rire"))
+        XCTAssertFalse(WorkoutLibrary.programs.isEmpty)
+        for program in WorkoutLibrary.programs {
+            XCTAssertFalse(program.exercises.isEmpty)
+            XCTAssertNotEqual(program.freshExercises().first?.id, program.exercises.first?.id)
+        }
+    }
 }
