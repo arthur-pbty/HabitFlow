@@ -102,24 +102,53 @@ struct HabitEditorView: View {
 
     private var appearanceSection: some View {
         Section {
+            Picker("Type d'icône", selection: $model.usesLetterIcon) {
+                Text("Symbole").tag(false)
+                Text("Lettre").tag(true)
+            }
+            .pickerStyle(.segmented)
+
             HStack(spacing: 12) {
-                HabitIcon(symbolName: model.symbolName, color: Color(hex: model.colorHex), size: 48)
+                HabitIcon(
+                    symbolName: model.symbolName,
+                    letter: model.usesLetterIcon ? model.letterIcon : nil,
+                    color: Color(hex: model.colorHex),
+                    size: 48
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Icône")
+                    Text(model.usesLetterIcon ? "Lettre" : "Icône")
                         .font(.body)
-                    Text("Choisissez un symbole discret.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        model.usesLetterIcon
+                            ? "Une lettre ou deux caractères, sans image."
+                            : "Choisissez un symbole parmi le catalogue."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Button("Changer") {
-                    showingSymbolPicker = true
+                if !model.usesLetterIcon {
+                    Button("Changer") {
+                        showingSymbolPicker = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            }
+
+            if model.usesLetterIcon {
+                TextField("Lettre", text: $model.letterIcon)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .onChange(of: model.letterIcon) { _, newValue in
+                        let filtered = String(newValue.prefix(2))
+                        if filtered != newValue {
+                            model.letterIcon = filtered
+                        }
+                    }
             }
 
             ColorPalettePicker(selectedHex: $model.colorHex)
@@ -152,11 +181,45 @@ struct HabitEditorView: View {
                 EmptyView()
             }
 
+            if model.frequency != .weekly {
+                Stepper(
+                    "Objectif quotidien : \(model.dailyTarget) validation\(model.dailyTarget > 1 ? "s" : "")",
+                    value: $model.dailyTarget,
+                    in: 1...HabitSnapshot.maxDailyTarget
+                )
+            }
+
+            Picker("Validation", selection: $model.completionMode) {
+                ForEach(HabitCompletionMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            if model.completionMode == .timer {
+                Stepper(
+                    "Durée d'une validation : \(model.timerGoalMinutes) min",
+                    value: $model.timerGoalMinutes,
+                    in: 1...240
+                )
+
+                if model.frequency != .weekly, model.dailyTarget > 1 {
+                    Text(
+                        "Soit \(AppFormatters.compactDuration(seconds: model.timerGoalMinutes * model.dailyTarget * 60)) par jour au total."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            Text(model.completionMode.explanation)
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Text(model.frequency.explanation)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } header: {
-            Text("Fréquence")
+            Text("Fréquence et validation")
         }
     }
 
@@ -166,10 +229,32 @@ struct HabitEditorView: View {
 
             if model.reminderEnabled {
                 DatePicker(
-                    "Heure",
+                    "Heure principale",
                     selection: reminderTimeBinding,
                     displayedComponents: .hourAndMinute
                 )
+
+                Toggle("Prévenir avant", isOn: reminderLeadBinding)
+
+                if model.reminderLeadMinutes > 0 {
+                    Stepper(
+                        "\(model.reminderLeadMinutes) minutes avant",
+                        value: $model.reminderLeadMinutes,
+                        in: 5...120,
+                        step: 5
+                    )
+                }
+
+                Toggle("Relancer jusqu'à validation", isOn: reminderRepeatBinding)
+
+                if model.reminderRepeatMinutes > 0 {
+                    Stepper(
+                        "Toutes les \(model.reminderRepeatMinutes) minutes",
+                        value: $model.reminderRepeatMinutes,
+                        in: 5...120,
+                        step: 5
+                    )
+                }
             }
 
             if let statusText = reminderStatusText {
@@ -214,15 +299,47 @@ struct HabitEditorView: View {
         }
     }
 
+    private var reminderLeadBinding: Binding<Bool> {
+        Binding {
+            model.reminderLeadMinutes > 0
+        } set: { newValue in
+            model.reminderLeadMinutes = newValue
+                ? min(max(model.reminderLeadMinutes, 10), 120)
+                : 0
+            Haptics.selection()
+        }
+    }
+
+    private var reminderRepeatBinding: Binding<Bool> {
+        Binding {
+            model.reminderRepeatMinutes > 0
+        } set: { newValue in
+            model.reminderRepeatMinutes = newValue
+                ? min(max(model.reminderRepeatMinutes, 15), 120)
+                : 0
+            Haptics.selection()
+        }
+    }
+
     private var reminderFooter: String {
+        var parts: [String] = []
         switch model.frequency {
         case .daily:
-            "Un rappel local chaque jour à l'heure choisie."
+            parts.append("Un rappel local chaque jour à l'heure choisie.")
         case .specificDays:
-            "Un rappel local les jours sélectionnés, à l'heure choisie."
+            parts.append("Un rappel local les jours sélectionnés, à l'heure choisie.")
         case .weekly:
-            "Un rappel local chaque jour à l'heure choisie. La répartition des validations reste libre sur la semaine."
+            parts.append("Un rappel local chaque jour à l'heure choisie. La répartition des validations reste libre sur la semaine.")
         }
+
+        if model.reminderLeadMinutes > 0 {
+            parts.append("Une pré-notification arrive \(model.reminderLeadMinutes) minutes avant.")
+        }
+        if model.reminderRepeatMinutes > 0 {
+            parts.append("Une relance revient toutes les \(model.reminderRepeatMinutes) minutes jusqu'à validation de la journée.")
+        }
+        parts.append("Les relances s'arrêtent dès que l'objectif est atteint.")
+        return parts.joined(separator: " ")
     }
 
     private var reminderStatusText: String? {

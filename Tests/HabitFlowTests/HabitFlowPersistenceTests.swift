@@ -177,6 +177,148 @@ struct HabitFlowPersistenceTests {
         #expect(stats.totalCompletions == 3)
     }
 
+    @Test("Plusieurs validations quotidiennes sont persistées")
+    func multipleDailyCompletions() throws {
+        let store = try makeStore()
+        let habit = Habit(name: "Verres d'eau", dailyTarget: 3)
+        store.context.insert(habit)
+        try store.context.save()
+
+        let service = HabitService(context: store.context)
+        let date = day(daysAgo: 0)
+
+        #expect(try service.toggleCompletion(for: habit, on: date))
+        #expect(try service.toggleCompletion(for: habit, on: date))
+        #expect(!habit.isCompleted(on: date))
+        #expect(try service.toggleCompletion(for: habit, on: date))
+        #expect(habit.isCompleted(on: date))
+        #expect(habit.completionCount(on: date) == 3)
+
+        let persisted = try store.context.fetch(FetchDescriptor<HabitCompletion>())
+        #expect(persisted.count == 3)
+        #expect(habit.snapshot.completionCount(on: date) == 3)
+
+        // Une validation supplémentaire annule la journée complète.
+        #expect(!(try service.toggleCompletion(for: habit, on: date)))
+        #expect(habit.completions.isEmpty)
+    }
+
+    @Test("Une habitude hebdomadaire retire la dernière validation")
+    func weeklyCompletionRemovesLastRepetition() throws {
+        let store = try makeStore()
+        let habit = Habit(
+            name: "Sport",
+            createdAt: day(daysAgo: 10),
+            frequency: .weekly,
+            timesPerWeek: 3
+        )
+        store.context.insert(habit)
+        try store.context.save()
+
+        let service = HabitService(context: store.context)
+        let date = day(daysAgo: 0)
+        try service.toggleCompletion(for: habit, on: date)
+        try service.toggleCompletion(for: habit, on: date)
+        try service.toggleCompletion(for: habit, on: date)
+        #expect(habit.completionsThisWeek(now: date) == 3)
+        #expect(habit.isTargetReached(on: date))
+
+        #expect(!(try service.toggleCompletion(for: habit, on: date)))
+        #expect(habit.completionsThisWeek(now: date) == 2)
+        #expect(habit.completionCount(on: date) == 2)
+    }
+
+    @Test("Un minuteur enregistre son temps et sa validation")
+    func timerAdjustmentsAndCompletions() throws {
+        let store = try makeStore()
+        let habit = Habit(
+            name: "Méditation",
+            completionMode: .timer,
+            timerGoalSeconds: 60
+        )
+        store.context.insert(habit)
+        try store.context.save()
+
+        let service = HabitService(context: store.context)
+        let date = day(daysAgo: 0)
+
+        try service.adjustTimer(for: habit, by: 60, on: date)
+        #expect(habit.timerProgress[date] == 60)
+        #expect(habit.completionCount(on: date) == 1)
+        #expect(habit.completions.first?.durationSeconds == 60)
+        #expect(habit.snapshot.timerSeconds[date] == 60)
+        #expect(habit.isCompleted(on: date))
+
+        try service.adjustTimer(for: habit, by: -60, on: date)
+        #expect(habit.timerProgress[date] == nil)
+        #expect(habit.completions.isEmpty)
+        #expect(!habit.isCompleted(on: date))
+    }
+
+    @Test("Démarrer puis mettre en pause le minuteur fige le temps écoulé")
+    func timerStartAndPause() throws {
+        let store = try makeStore()
+        let habit = Habit(
+            name: "Étirements",
+            completionMode: .timer,
+            timerGoalSeconds: 60
+        )
+        store.context.insert(habit)
+        try store.context.save()
+
+        let calendar = Calendar.habitFlow
+        let start = calendar.date(
+            bySettingHour: 9,
+            minute: 0,
+            second: 0,
+            of: day(daysAgo: 0)
+        )!
+        let pause = calendar.date(
+            bySettingHour: 9,
+            minute: 2,
+            second: 0,
+            of: day(daysAgo: 0)
+        )!
+
+        let service = HabitService(context: store.context)
+        try service.startTimer(for: habit, now: start)
+        #expect(habit.timerRunningSince != nil)
+
+        try service.pauseTimer(for: habit, now: pause)
+        #expect(habit.timerRunningSince == nil)
+        #expect(habit.timerProgress[calendar.startOfDay(for: start)] == 60)
+        #expect(habit.completionCount(on: start) == 1)
+    }
+
+    @Test("Les réglages avancés de rappel et d'apparence persistent")
+    func advancedSettingsPersist() throws {
+        let store = try makeStore()
+        let habit = Habit(
+            name: "Lecture",
+            reminderEnabled: true,
+            reminderHour: 20,
+            reminderMinute: 30,
+            reminderLeadMinutes: 15,
+            reminderRepeatMinutes: 30,
+            completionMode: .timer,
+            dailyTarget: 2,
+            timerGoalSeconds: 300,
+            letterIcon: "Li"
+        )
+        store.context.insert(habit)
+        try store.context.save()
+
+        let fetched = try #require(
+            try store.context.fetch(FetchDescriptor<Habit>()).first
+        )
+        #expect(fetched.reminderLeadMinutes == 15)
+        #expect(fetched.reminderRepeatMinutes == 30)
+        #expect(fetched.completionMode == .timer)
+        #expect(fetched.clampedDailyTarget == 2)
+        #expect(fetched.effectiveTimerGoalSeconds == 300)
+        #expect(fetched.displayLetter == "LI")
+    }
+
     // MARK: - Pause
 
     @Test("Mettre en pause puis réactiver conserve l'historique")

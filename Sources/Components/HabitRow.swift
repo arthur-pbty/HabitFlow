@@ -4,13 +4,18 @@ struct HabitRow: View {
     let habit: Habit
     let isCompleted: Bool
     var showsSchedule: Bool = true
+    var now: Date = .now
     var onToggle: () -> Void
 
     private var tint: Color { Color(hex: habit.colorHex) }
 
     var body: some View {
         HStack(spacing: 12) {
-            HabitIcon(symbolName: habit.symbolName, color: tint)
+            HabitIcon(
+                symbolName: habit.symbolName,
+                letter: habit.displayLetter,
+                color: tint
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(habit.name)
@@ -37,7 +42,7 @@ struct HabitRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isCompleted ? "Marquer \(habit.name) comme non terminée" : "Marquer \(habit.name) comme terminée")
+            .accessibilityLabel(isCompleted ? "Annuler la validation de \(habit.name)" : "Valider \(habit.name)")
             .accessibilityAddTraits(isCompleted ? .isSelected : [])
         }
         .padding(.vertical, 2)
@@ -51,8 +56,31 @@ struct HabitRow: View {
         } else {
             parts.append(habit.scheduleDescription)
         }
-        if habit.frequency == .weekly, !habit.isPaused {
-            parts.append("\(habit.completionsThisWeek())/\(habit.timesPerWeek) cette semaine")
+        if !habit.isPaused {
+            if habit.frequency == .weekly {
+                parts.append(
+                    "\(habit.completionsThisWeek(now: now))/\(habit.timesPerWeek) cette semaine"
+                )
+            } else if habit.clampedDailyTarget > 1 {
+                parts.append(
+                    "\(habit.completionCount(on: now))/\(habit.clampedDailyTarget) aujourd'hui"
+                )
+            }
+            if habit.completionMode == .timer {
+                let goal = AppFormatters.compactDuration(
+                    seconds: habit.effectiveTimerGoalSeconds
+                )
+                let elapsed = habit.timerSeconds(on: now, now: now)
+                if elapsed > 0 {
+                    var duration = "\(AppFormatters.compactDuration(seconds: elapsed)) / \(goal)"
+                    if habit.timerRunningSince != nil {
+                        duration += " · en cours"
+                    }
+                    parts.append(duration)
+                } else {
+                    parts.append(goal)
+                }
+            }
         }
         if !habit.goal.isEmpty, parts.count == 1 {
             parts.append(habit.goal)

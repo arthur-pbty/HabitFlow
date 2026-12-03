@@ -39,6 +39,30 @@ enum AppFormatters {
         String(format: "%02d:%02d", min(max(hour, 0), 23), min(max(minute, 0), 59))
     }
 
+    /// Durée compacte, par exemple « 10 min » ou « 1 h 30 ».
+    static func compactDuration(seconds: Int) -> String {
+        let totalMinutes = max(0, seconds) / 60
+        if totalMinutes < 60 {
+            return "\(max(1, totalMinutes)) min"
+        }
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if minutes == 0 { return "\(hours) h" }
+        return String(format: "%d h %02d", hours, minutes)
+    }
+
+    /// Chronomètre, par exemple « 09:45 » ou « 1:09:45 ».
+    static func clockDuration(seconds: Int) -> String {
+        let total = max(0, seconds)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let remaining = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remaining)
+        }
+        return String(format: "%02d:%02d", minutes, remaining)
+    }
+
     static func relativeDay(_ date: Date, calendar: Calendar = .habitFlow, now: Date = .now) -> String {
         if calendar.isDateInToday(date) { return "Aujourd'hui" }
         if calendar.isDateInYesterday(date) { return "Hier" }

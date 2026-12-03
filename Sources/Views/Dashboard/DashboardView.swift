@@ -225,6 +225,7 @@ struct DashboardView: View {
                         HabitRow(
                             habit: habit,
                             isCompleted: habit.isCompleted(on: now),
+                            now: now,
                             onToggle: { toggle(habit) }
                         )
 
@@ -263,10 +264,16 @@ struct DashboardView: View {
             withAnimation(.snappy(duration: 0.25)) {
                 now = .now
             }
+            refreshNotifications(for: habit)
         } catch {
             errorMessage = error.localizedDescription
             showingError = true
             Haptics.warning()
         }
+    }
+
+    private func refreshNotifications(for habit: Habit) {
+        guard habit.reminderEnabled, !habit.isPaused else { return }
+        Task { await NotificationService.shared.schedule(for: habit) }
     }
 }

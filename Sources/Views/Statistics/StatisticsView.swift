@@ -273,6 +273,7 @@ struct StatisticsView: View {
             HStack(spacing: 10) {
                 HabitIcon(
                     symbolName: row.symbolName,
+                    letter: row.letterIcon,
                     color: Color(hex: row.tintColorHex),
                     size: 36
                 )

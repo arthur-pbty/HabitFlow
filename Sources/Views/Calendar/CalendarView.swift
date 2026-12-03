@@ -62,10 +62,15 @@ struct CalendarView: View {
 
             for snapshot in snapshots {
                 if engine.isDue(snapshot, on: day, now: model.now) {
-                    expected += 1
+                    expected += snapshot.frequency == .weekly
+                        ? 1
+                        : snapshot.clampedDailyTarget
                 }
-                if snapshot.completions.contains(day) {
-                    completed += 1
+                let count = snapshot.completionCount(on: day)
+                if count > 0 {
+                    completed += snapshot.frequency == .weekly
+                        ? 1
+                        : min(count, snapshot.clampedDailyTarget)
                 }
             }
 
@@ -305,6 +310,7 @@ struct CalendarView: View {
         return HStack(spacing: 12) {
             HabitIcon(
                 symbolName: habit.symbolName,
+                letter: habit.displayLetter,
                 color: Color(hex: habit.colorHex),
                 size: 40
             )
@@ -313,10 +319,24 @@ struct CalendarView: View {
                 Text(habit.name)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(habit.scheduleDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(habit.scheduleDescription)
+                    if habit.frequency == .weekly {
+                        Text("·")
+                        Text("\(habit.completionsThisWeek(now: model.selectedDate, calendar: calendar))/\(habit.timesPerWeek) cette semaine")
+                    } else if habit.clampedDailyTarget > 1 {
+                        Text("·")
+                        Text("\(habit.completionCount(on: model.selectedDate, calendar: calendar))/\(habit.clampedDailyTarget)")
+                    }
+                    if habit.completionMode == .timer {
+                        Text("·")
+                        Image(systemName: "stopwatch")
+                        Text(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -347,10 +367,16 @@ struct CalendarView: View {
                 Haptics.impact(.light)
             }
             model.refresh(now: .now)
+            refreshNotifications(for: habit)
         } catch {
             errorMessage = error.localizedDescription
             showingError = true
             Haptics.warning()
         }
+    }
+
+    private func refreshNotifications(for habit: Habit) {
+        guard habit.reminderEnabled, !habit.isPaused else { return }
+        Task { await NotificationService.shared.schedule(for: habit) }
     }
 }

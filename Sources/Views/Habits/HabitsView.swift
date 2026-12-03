@@ -193,7 +193,11 @@ private struct HabitListRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            HabitIcon(symbolName: habit.symbolName, color: tint)
+            HabitIcon(
+                symbolName: habit.symbolName,
+                letter: habit.displayLetter,
+                color: tint
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(habit.name)
@@ -202,6 +206,12 @@ private struct HabitListRow: View {
 
                 HStack(spacing: 4) {
                     Text(habit.scheduleDescription)
+                    if habit.completionMode == .timer {
+                        Text("·")
+                        Image(systemName: "stopwatch")
+                            .font(.caption2)
+                        Text(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds))
+                    }
                     if !habit.goal.isEmpty {
                         Text("·")
                         Text(habit.goal).lineLimit(1)
@@ -222,6 +232,11 @@ private struct HabitListRow: View {
                     .background(.orange.opacity(0.12), in: Capsule())
             } else if habit.frequency == .weekly {
                 Text("\(habit.completionsThisWeek(now: now))/\(habit.timesPerWeek)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            } else if habit.clampedDailyTarget > 1 {
+                Text("\(habit.completionCount(on: now))/\(habit.clampedDailyTarget)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

@@ -5,6 +5,7 @@ struct HabitStatRow: Identifiable, Equatable {
     let id: UUID
     let name: String
     let symbolName: String
+    let letterIcon: String
     let colorHex: String
     let frequency: HabitFrequency
     let isPaused: Bool
@@ -38,6 +39,7 @@ final class StatisticsViewModel {
                     id: habit.id,
                     name: habit.name,
                     symbolName: habit.symbolName,
+                    letterIcon: habit.displayLetter,
                     colorHex: habit.colorHex,
                     frequency: habit.frequency,
                     isPaused: habit.isPaused,

@@ -38,9 +38,7 @@ struct SchedulingEngine: Sendable {
         case .specificDays:
             return habit.weekdays.contains(weekday(for: day))
         case .weekly:
-            let previous = completionDays(inWeekContaining: day, habit: habit)
-                .filter { $0 < day }
-                .count
+            let previous = completionCount(inWeekContaining: day, habit: habit, before: day)
             return previous < habit.weeklyTarget
         }
     }
@@ -66,9 +64,35 @@ struct SchedulingEngine: Sendable {
         return Set(habit.completions.filter { $0 >= start && $0 < end })
     }
 
+    /// Nombre total de validations de la semaine, plusieurs par jour incluses.
+    func completionCount(inWeekContaining date: Date, habit: HabitSnapshot) -> Int {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        let start = calendar.startOfDay(for: interval.start)
+        let end = calendar.startOfDay(for: interval.end)
+        return habit.completionCounts.reduce(0) { partial, entry in
+            guard entry.key >= start, entry.key < end else { return partial }
+            return partial + max(0, entry.value)
+        }
+    }
+
+    /// Nombre de validations de la semaine avant une journée donnée.
+    func completionCount(
+        inWeekContaining date: Date,
+        habit: HabitSnapshot,
+        before day: Date
+    ) -> Int {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        let start = calendar.startOfDay(for: interval.start)
+        let limit = calendar.startOfDay(for: day)
+        return habit.completionCounts.reduce(0) { partial, entry in
+            guard entry.key >= start, entry.key < limit else { return partial }
+            return partial + max(0, entry.value)
+        }
+    }
+
     /// Nombre de validations de la semaine, plafonné à l'objectif.
     func cappedCompletions(inWeekContaining date: Date, habit: HabitSnapshot) -> Int {
-        min(completionDays(inWeekContaining: date, habit: habit).count, habit.weeklyTarget)
+        min(completionCount(inWeekContaining: date, habit: habit), habit.weeklyTarget)
     }
 
     /// Jours attendus pour une habitude entre deux bornes incluses.

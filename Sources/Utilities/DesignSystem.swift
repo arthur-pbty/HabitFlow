@@ -31,6 +31,24 @@ extension Color {
 
         self.init(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
     }
+
+    /// Convertit la couleur en `#RRGGBB` lorsqu'elle peut être résolue.
+    var hexString: String? {
+        let uiColor = UIColor(self)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return nil
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            Int((red * 255).rounded()),
+            Int((green * 255).rounded()),
+            Int((blue * 255).rounded())
+        )
+    }
 }
 
 struct HabitColor: Identifiable, Hashable, Sendable {

@@ -2,19 +2,41 @@ import SwiftUI
 
 struct HabitIcon: View {
     let symbolName: String
+    var letter: String? = nil
     let color: Color
     var size: CGFloat = 44
 
+    private var trimmedLetter: String? {
+        guard let letter else { return nil }
+        let trimmed = letter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(2)).uppercased()
+    }
+
     var body: some View {
-        Image(systemName: symbolName)
-            .font(.system(size: size * 0.4, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .background(
-                color.opacity(0.14),
-                in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-            )
-            .accessibilityHidden(true)
+        Group {
+            if let trimmedLetter {
+                Text(trimmedLetter)
+                    .font(.system(
+                        size: size * (trimmedLetter.count > 1 ? 0.34 : 0.44),
+                        weight: .bold,
+                        design: .rounded
+                    ))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .foregroundStyle(color)
+            } else {
+                Image(systemName: symbolName)
+                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(color)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(
+            color.opacity(0.14),
+            in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+        )
+        .accessibilityHidden(true)
     }
 }
 

@@ -5,13 +5,31 @@ import UserNotifications
 ///
 /// Aucune autorisation n'est demandée à l'initialisation : l'interface
 /// présente toujours une explication avant de solliciter l'utilisateur.
+///
+/// Les rappels sont planifiés par créneaux datés sur un horizon glissant.
+/// Cela permet de respecter la limite d'iOS (environ 64 notifications en
+/// attente) tout en arrêtant les relances d'une journée déjà validée.
 @MainActor
 final class NotificationService {
     static let shared = NotificationService()
 
+    private struct Candidate {
+        let date: Date
+        let kind: String
+    }
+
     private let center = UNUserNotificationCenter.current()
     private let identifierPrefix = "habitflow.habit."
     private let calendar = Calendar.habitFlow
+
+    /// Nombre de jours anticipés lors de la programmation.
+    private let horizonDays = 8
+    /// Nombre maximal de relances programmées par jour.
+    private let maxRepeatsPerDay = 12
+    /// Budget global prudent, sous la limite d'iOS.
+    private let globalBudget = 60
+    /// Budget maximal pour une seule habitude.
+    private let perHabitBudget = 52
 
     private init() {}
 
@@ -37,7 +55,7 @@ final class NotificationService {
     // MARK: - Programmation
 
     func schedule(for habit: Habit) async {
-        cancel(for: habit.id)
+        await removeScheduled(for: habit.id)
 
         guard habit.reminderEnabled, !habit.isPaused else { return }
 
@@ -46,73 +64,187 @@ final class NotificationService {
             return
         }
 
-        for weekday in habit.reminderWeekdays {
-            var components = DateComponents()
-            components.calendar = calendar
-            components.hour = min(max(habit.reminderHour, 0), 23)
-            components.minute = min(max(habit.reminderMinute, 0), 59)
-            components.weekday = weekday.rawValue
-
-            let content = UNMutableNotificationContent()
-            content.title = habit.name
-            content.body = notificationBody(for: habit)
-            content.sound = .default
-            content.threadIdentifier = "habitflow.reminders"
-
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-            let request = UNNotificationRequest(
-                identifier: identifier(for: habit.id, weekday: weekday.rawValue),
-                content: content,
-                trigger: trigger
-            )
-
+        let requests = makeRequests(
+            for: habit,
+            now: .now,
+            limit: perHabitBudget
+        )
+        for request in requests {
             await add(request)
         }
     }
 
     func cancel(for habitID: UUID) {
-        let identifiers = (1...7).map { identifier(for: habitID, weekday: $0) }
-        center.removePendingNotificationRequests(withIdentifiers: identifiers)
-        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        Task { await removeScheduled(for: habitID) }
     }
 
     func cancelAll() async {
-        let identifiers = await pendingIdentifiers()
-        guard !identifiers.isEmpty else { return }
-        center.removePendingNotificationRequests(withIdentifiers: identifiers)
-        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        await removeAllSchedules()
     }
 
     /// Réaligne les notifications planifiées sur l'état réel des habitudes.
     /// Appelé au lancement et au retour au premier plan, sans jamais demander
     /// d'autorisation.
     func reconcile(habits: [Habit]) async {
+        await removeAllSchedules()
+
         let status = await authorizationStatus()
         let authorized = status == .authorized || status == .provisional || status == .ephemeral
-
-        let pending = await pendingIdentifiers()
-        let activeIdentifiers = Set(
-            habits
-                .filter { $0.reminderEnabled && !$0.isPaused }
-                .flatMap { habit in
-                    habit.reminderWeekdays.map {
-                        identifier(for: habit.id, weekday: $0.rawValue)
-                    }
-                }
-        )
-        let orphanIdentifiers = pending.filter {
-            $0.hasPrefix(identifierPrefix) && !activeIdentifiers.contains($0)
-        }
-
-        if !orphanIdentifiers.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: orphanIdentifiers)
-        }
-
         guard authorized else { return }
 
-        for habit in habits where habit.reminderEnabled && !habit.isPaused {
-            await schedule(for: habit)
+        let active = habits.filter { $0.reminderEnabled && !$0.isPaused }
+        guard !active.isEmpty else { return }
+
+        var remaining = globalBudget
+        for (index, habit) in active.enumerated() {
+            guard remaining > 0 else { break }
+            let remainingHabits = active.count - index
+            let limit = min(
+                perHabitBudget,
+                max(8, remaining / max(remainingHabits, 1))
+            )
+            let requests = makeRequests(for: habit, now: .now, limit: limit)
+            for request in requests {
+                guard remaining > 0 else { break }
+                await add(request)
+                remaining -= 1
+            }
         }
+    }
+
+    // MARK: - Construction des rappels
+
+    private func makeRequests(
+        for habit: Habit,
+        now: Date,
+        limit: Int
+    ) -> [UNNotificationRequest] {
+        guard limit > 0 else { return [] }
+
+        let today = calendar.startOfDay(for: now)
+        let mainMinutes = min(max(habit.reminderHour, 0), 23) * 60
+            + min(max(habit.reminderMinute, 0), 59)
+        let leadMinutes = min(max(habit.reminderLeadMinutes, 0), 720)
+        let repeatMinutes = min(max(habit.reminderRepeatMinutes, 0), 720)
+
+        var core: [Candidate] = []
+        var repeats: [Candidate] = []
+
+        for offset in 0..<horizonDays {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else {
+                continue
+            }
+            guard reminderDay(for: habit, on: day) else { continue }
+            guard !habit.isTargetReached(on: day, calendar: calendar) else { continue }
+
+            guard let mainDate = calendar.date(
+                byAdding: .minute,
+                value: mainMinutes,
+                to: day
+            ) else { continue }
+
+            if leadMinutes > 0 {
+                core.append(Candidate(
+                    date: mainDate.addingTimeInterval(Double(-leadMinutes * 60)),
+                    kind: "lead"
+                ))
+            }
+            core.append(Candidate(date: mainDate, kind: "main"))
+
+            guard repeatMinutes > 0 else { continue }
+            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else {
+                continue
+            }
+            for index in 1...maxRepeatsPerDay {
+                let date = mainDate.addingTimeInterval(
+                    Double(index * repeatMinutes * 60)
+                )
+                guard date < nextDay else { break }
+                repeats.append(Candidate(date: date, kind: "repeat\(index)"))
+            }
+        }
+
+        let threshold = now.addingTimeInterval(60)
+        let ordered = core.filter { $0.date > threshold }
+            + repeats.filter { $0.date > threshold }
+        let selected = ordered.prefix(limit)
+
+        return selected.map { candidate in
+            let content = notificationContent(for: habit, kind: candidate.kind)
+            var components = calendar.dateComponents(
+                [.year, .month, .day, .hour, .minute],
+                from: candidate.date
+            )
+            components.calendar = calendar
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: components,
+                repeats: false
+            )
+            return UNNotificationRequest(
+                identifier: identifier(for: habit.id, date: candidate.date, kind: candidate.kind),
+                content: content,
+                trigger: trigger
+            )
+        }
+    }
+
+    private func reminderDay(for habit: Habit, on date: Date) -> Bool {
+        switch habit.frequency {
+        case .daily, .weekly:
+            return true
+        case .specificDays:
+            let weekday = Weekday(
+                rawValue: calendar.component(.weekday, from: date)
+            ) ?? .monday
+            return habit.weekdays.contains(weekday)
+        }
+    }
+
+    private func notificationContent(
+        for habit: Habit,
+        kind: String
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = habit.name
+        let body = notificationBody(for: habit)
+
+        if kind == "lead" {
+            content.body = "Dans \(max(habit.reminderLeadMinutes, 1)) min : \(body)"
+        } else if kind == "main" {
+            content.body = body
+        } else {
+            content.body = "Toujours à faire : \(body)"
+        }
+
+        content.sound = .default
+        content.threadIdentifier = "habitflow.reminders"
+        content.userInfo = ["habitID": habit.id.uuidString]
+        return content
+    }
+
+    // MARK: - Suppression
+
+    private func removeScheduled(for habitID: UUID) async {
+        let prefix = identifierPrefix(for: habitID)
+        let pending = await pendingIdentifiers()
+        let delivered = await deliveredIdentifiers()
+        let identifiers = Array(
+            Set(pending + delivered).filter { $0.hasPrefix(prefix) }
+        )
+        guard !identifiers.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+
+    private func removeAllSchedules() async {
+        let pending = await pendingIdentifiers()
+        let delivered = await deliveredIdentifiers()
+        let identifiers = Array(
+            Set(pending + delivered).filter { $0.hasPrefix(identifierPrefix) }
+        )
+        guard !identifiers.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     // MARK: - Helpers
@@ -133,8 +265,21 @@ final class NotificationService {
         }
     }
 
-    private func identifier(for habitID: UUID, weekday: Int) -> String {
-        "\(identifierPrefix)\(habitID.uuidString).\(weekday)"
+    private func deliveredIdentifiers() async -> [String] {
+        await withCheckedContinuation { continuation in
+            center.getDeliveredNotifications { notifications in
+                continuation.resume(returning: notifications.map(\.request.identifier))
+            }
+        }
+    }
+
+    private func identifierPrefix(for habitID: UUID) -> String {
+        "\(identifierPrefix)\(habitID.uuidString)."
+    }
+
+    private func identifier(for habitID: UUID, date: Date, kind: String) -> String {
+        let timestamp = Int(date.timeIntervalSince1970)
+        return "\(identifierPrefix(for: habitID))\(timestamp).\(kind)"
     }
 
     private func notificationBody(for habit: Habit) -> String {
@@ -143,6 +288,10 @@ final class NotificationService {
         }
         if !habit.details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return habit.details
+        }
+        if habit.completionMode == .timer {
+            let minutes = max(1, habit.effectiveTimerGoalSeconds / 60)
+            return "Prenez \(minutes) min pour cette habitude."
         }
         return "Un petit instant pour votre habitude."
     }

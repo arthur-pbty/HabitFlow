@@ -46,18 +46,26 @@ final class StatisticsCalculatorTests: XCTestCase {
         frequency: HabitFrequency = .daily,
         weekdays: Set<Weekday> = Set(Weekday.allCases),
         target: Int = 3,
+        dailyTarget: Int = 1,
+        completionMode: HabitCompletionMode = .simple,
+        timerGoalSeconds: Int = 600,
         pausedAt: Date? = nil,
         pausedDays: [Date] = [],
-        completions: [Date] = []
+        completions: [Date] = [],
+        completionCounts: [Date: Int]? = nil
     ) -> HabitSnapshot {
         HabitSnapshot(
             createdAt: created,
             frequency: frequency,
             weekdays: weekdays,
             timesPerWeek: target,
+            completionMode: completionMode,
+            dailyTarget: dailyTarget,
+            timerGoalSeconds: timerGoalSeconds,
             pausedAt: pausedAt,
             pausedDays: Set(pausedDays),
-            completions: Set(completions)
+            completions: Set(completions),
+            completionCounts: completionCounts
         )
     }
 
@@ -253,6 +261,123 @@ final class StatisticsCalculatorTests: XCTestCase {
 
         XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 1), now: noons(2026, 6, 1)))
         XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 2), now: noons(2026, 6, 2)))
+    }
+
+    // MARK: - Objectifs multiples
+
+    func testDailyTargetCountsEveryRepetition() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            dailyTarget: 3,
+            completionCounts: [
+                day(2026, 5, 1): 3,
+                day(2026, 5, 2): 2,
+                day(2026, 5, 3): 3
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 3))
+
+        XCTAssertEqual(stats.totalCompletions, 8)
+        XCTAssertEqual(stats.opportunities, 9)
+        XCTAssertEqual(stats.successes, 8)
+        XCTAssertEqual(stats.successRate, 8.0 / 9.0, accuracy: 0.0001)
+        XCTAssertEqual(stats.currentStreak, 1)
+        XCTAssertEqual(stats.bestStreak, 1)
+    }
+
+    func testDailyTargetRequiresEveryRepetitionForAStreak() {
+        let habit = snapshot(
+            created: day(2026, 5, 1),
+            dailyTarget: 2,
+            completionCounts: [
+                day(2026, 5, 1): 2,
+                day(2026, 5, 2): 1,
+                day(2026, 5, 3): 2
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 5, 3))
+
+        XCTAssertEqual(stats.currentStreak, 1)
+        XCTAssertEqual(stats.bestStreak, 1)
+        XCTAssertEqual(stats.successes, 5)
+        XCTAssertEqual(stats.opportunities, 6)
+    }
+
+    func testWeeklyCountsMultipleRepetitionsOnTheSameDay() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completionCounts: [
+                day(2026, 6, 1): 2,
+                day(2026, 6, 2): 1,
+                day(2026, 6, 8): 1,
+                day(2026, 6, 9): 1,
+                day(2026, 6, 10): 1
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 10))
+
+        XCTAssertEqual(stats.totalCompletions, 6)
+        XCTAssertEqual(stats.successes, 6)
+        XCTAssertEqual(stats.opportunities, 6)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+        XCTAssertEqual(stats.currentStreak, 2)
+        XCTAssertEqual(stats.bestStreak, 2)
+        XCTAssertEqual(stats.streakUnit, .weeks)
+    }
+
+    func testWeeklyDueAccountsForSeveralCompletionsOnTheSameDay() {
+        let engine = SchedulingEngine(calendar: calendar)
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .weekly,
+            target: 3,
+            completionCounts: [day(2026, 6, 1): 2, day(2026, 6, 2): 1]
+        )
+
+        XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 2), now: noons(2026, 6, 2)))
+        XCTAssertFalse(engine.isDue(habit, on: day(2026, 6, 3), now: noons(2026, 6, 3)))
+    }
+
+    func testDailyActivityRequiresTheDailyTarget() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            dailyTarget: 2,
+            completionCounts: [
+                day(2026, 6, 2): 1,
+                day(2026, 6, 3): 2
+            ]
+        )
+        let activity = calculator().dailyActivity(
+            for: [habit],
+            days: 3,
+            now: noons(2026, 6, 3)
+        )
+
+        XCTAssertEqual(activity.map(\.completed), [0, 0, 1])
+        XCTAssertEqual(activity.map(\.expected), [1, 1, 1])
+    }
+
+    func testDailyProgressCountsEachRequiredRepetition() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            dailyTarget: 3,
+            completionCounts: [day(2026, 6, 2): 2, day(2026, 6, 3): 1]
+        )
+        let interval = DateInterval(
+            start: day(2026, 6, 1),
+            end: day(2026, 6, 4)
+        )
+        let progress = calculator().progress(
+            for: [habit],
+            in: interval,
+            now: noons(2026, 6, 3)
+        )
+
+        XCTAssertEqual(progress.completed, 3)
+        XCTAssertEqual(progress.expected, 9)
+        XCTAssertEqual(progress.fraction, 1.0 / 3.0, accuracy: 0.0001)
     }
 
     // MARK: - Pause

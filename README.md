@@ -15,10 +15,13 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (23 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (29 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
+>
+> Version 1.1.0 (build 2) : minuteur, objectifs multiples, rappels avancés,
+> icônes par lettre et plage personnalisable de l'historique.
 
 ## Sommaire
 
@@ -33,7 +36,7 @@ ne dépend d'aucun service externe.
 9. [Utilisation quotidienne](#utilisation-quotidienne)
 10. [Dépannage](#dépannage)
 11. [Limites connues](#limites-connues)
-12. [Publication sur GitLab](#publication-sur-gitlab)
+12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
 
@@ -43,6 +46,8 @@ ne dépend d'aucun service externe.
 - Nombre d'habitudes actives, validées et restantes.
 - Série globale en cours et meilleure série.
 - Validation en un geste, avec retour haptique.
+- Plusieurs validations possibles dans la même journée lorsque l'objectif
+  quotidien est supérieur à un.
 - État « journée de repos » lorsqu'aucune habitude n'est prévue.
 - Création rapide d'une habitude depuis l'écran principal.
 
@@ -50,7 +55,14 @@ ne dépend d'aucun service externe.
 
 - Création, modification et suppression d'habitudes.
 - Trois fréquences : quotidienne, jours précis, objectif hebdomadaire.
-- Choix d'une icône SF Symbols et d'une couleur parmi dix teintes.
+- Objectif quotidien de 1 à 50 validations pour les habitudes quotidiennes et
+  à jours précis.
+- Deux modes de validation : simple ou minuteur.
+- Minuteur avec démarrage, pause, reprise et ajustement manuel du temps.
+- Icône SF Symbols choisie dans un catalogue rechercheable, ou lettre
+  personnalisée de un à deux caractères.
+- Couleur choisie dans la palette de base ou avec un sélecteur de couleur
+  exact.
 - Description et objectif libres (durée, distance, quantité, etc.).
 - Mise en pause et réactivation sans perdre l'historique.
 - Suppression en cascade des validations associées.
@@ -59,6 +71,7 @@ ne dépend d'aucun service externe.
 ### Progrès
 
 - Vue d'ensemble : validations, taux de réussite, séries.
+- Les validations multiples d'une même journée sont comptées séparément.
 - Progression de la semaine et du mois.
 - Graphique d'activité sur 7 ou 30 jours (validations et occasions prévues).
 - Histogramme des huit dernières semaines.
@@ -72,6 +85,14 @@ ne dépend d'aucun service externe.
 - Validation ou annulation d'une validation pour un jour passé.
 - Navigation mois par mois et retour rapide à aujourd'hui.
 
+### Détail d'une habitude
+
+- Statistiques complètes et historique par jour.
+- Heatmap configurable sur 7, 14, 21, 30, 60 ou 90 jours, avec 21 jours par
+  défaut.
+- Carte de minuteur avec temps cumulé, progression et commandes.
+- Nombre de validations du jour ou de la semaine selon la fréquence.
+
 ### Réglages
 
 - Thème Système, Clair ou Sombre, mémorisé localement.
@@ -83,14 +104,20 @@ ne dépend d'aucun service externe.
 
 ### Rappels locaux
 
-- Un rappel par habitude, à l'heure choisie.
+- Heure principale choisie par habitude.
+- Pré-notification facultative de 5 à 120 minutes avant l'heure principale.
+- Relance facultative toutes les 5 à 120 minutes après l'heure principale.
+- Les relances s'arrêtent dès que l'objectif du jour ou de la semaine est
+  atteint.
 - Jours de rappel déduits de la fréquence :
   - quotidienne : tous les jours ;
   - jours précis : uniquement les jours sélectionnés ;
   - hebdomadaire : tous les jours, la répartition restant libre sur la semaine.
+- Programmation sur un horizon glissant de huit jours pour respecter la limite
+  de notifications en attente d'iOS.
 - Aucune autorisation demandée au premier lancement.
-- Réalignement automatique des notifications au lancement et au retour au
-  premier plan.
+- Réalignement automatique des notifications au lancement, au retour au premier
+  plan et après chaque validation.
 - Suppression des notifications lors d'une pause, d'une suppression ou d'une
   réinitialisation.
 
@@ -184,20 +211,34 @@ versionné.
 
 ### Fréquences
 
-- **Quotidienne** : une occasion chaque jour à partir de la date de création.
-- **Jours précis** : une occasion uniquement les jours sélectionnés.
+- **Quotidienne** : une ou plusieurs occasions chaque jour à partir de la date
+  de création.
+- **Jours précis** : une ou plusieurs occasions uniquement les jours
+  sélectionnés.
 - **Hebdomadaire** : l'objectif est un nombre de validations par semaine. Une
   habitude reste attendue tant que l'objectif de la semaine n'a pas été atteint
   avant le jour courant. Le jour même reste attendu après validation afin que
   le dénominateur de la progression quotidienne ne change pas en cours de
   journée.
 
+### Modes de validation
+
+- **Simple** : chaque geste ajoute une validation. Une habitude quotidienne ou
+  à jours précis est terminée lorsque son objectif quotidien est atteint.
+- **Minuteur** : le temps passé est cumulé par jour. Chaque tranche de temps
+  égale à la durée configurée ajoute une validation. Le minuteur s'arrête
+  automatiquement lorsque l'objectif de la période est atteint.
+- Le temps du minuteur est persisté par jour et les validations correspondantes
+  sont synchronisées dans l'historique.
+- Un ajustement manuel permet d'ajouter ou de retirer du temps si le minuteur
+  n'a pas été démarré au bon moment.
+
 ### Séries
 
 - Une série quotidienne ou par jours précis compte les occasions consécutives
-  validées.
+  dont l'objectif quotidien a été entièrement atteint.
 - Une série hebdomadaire compte les semaines consécutives dont l'objectif a été
-  atteint.
+  atteint, plusieurs validations le même jour étant additionnées.
 - La semaine ou le jour en cours ne casse pas la série tant qu'il reste du
   temps pour valider.
 - La série globale compte les jours consécutifs comportant au moins une
@@ -219,13 +260,17 @@ Deux modèles persistants :
 
 | Modèle | Rôle |
 | --- | --- |
-| `Habit` | Nom, description, objectif, icône, couleur, fréquence, jours, objectif hebdomadaire, rappel, pause, ordre |
-| `HabitCompletion` | Jour normalisé, date de création, relation vers l'habitude |
+| `Habit` | Nom, description, objectif, icône ou lettre, couleur, fréquence, jours, objectif quotidien ou hebdomadaire, mode et durée du minuteur, rappels avancés, pause, ordre |
+| `HabitCompletion` | Jour normalisé, date de création, durée éventuelle du minuteur, relation vers l'habitude |
 
 La relation `Habit.completions` utilise une suppression en cascade. Le conteneur
 est créé par `ModelContainerFactory`. En cas d'échec du stockage persistant,
 l'application bascule sur un stockage en mémoire plutôt que de planter, sans
 supprimer les données existantes.
+
+Les nouveaux champs ajoutés en 1.1 utilisent des valeurs par défaut et des
+stockages optionnels afin de préserver la compatibilité avec un magasin créé par
+la version 1.0.0.
 
 ## Prérequis
 
@@ -289,7 +334,7 @@ Résultat obtenu dans l'environnement de développement de ce dépôt, avec Swif
 6.2 sous Linux :
 
 ```text
-Executed 23 tests, with 0 failures
+Executed 29 tests, with 0 failures
 ```
 
 Les tests couvrent notamment :
@@ -299,9 +344,10 @@ Les tests couvrent notamment :
 - années bissextiles et changements de mois ;
 - jours précis ;
 - objectifs hebdomadaires et semaines incomplètes ;
+- objectifs quotidiens multiples et validations répétées le même jour ;
 - calcul des échéances quotidiennes ;
 - pause, reprise et exclusion des jours passés en pause ;
-- progression hebdomadaire ;
+- progression quotidienne et hebdomadaire ;
 - série globale multi-habitudes ;
 - graphiques d'activité ;
 - bornes des objectifs hebdomadaires.
@@ -325,8 +371,10 @@ xcodebuild test \
 
 Ces tests couvrent la création, la modification, la suppression en cascade,
 la normalisation des validations, le refus des dates futures, les statistiques
-calculées depuis l'historique persisté, la pause, la mémorisation de toutes les
-journées d'une pause de plusieurs jours et la réinitialisation.
+calculées depuis l'historique persisté, les validations multiples, le retrait
+de la dernière validation hebdomadaire, le minuteur, les réglages avancés de
+rappel et d'apparence, la pause, la mémorisation de toutes les journées d'une
+pause de plusieurs jours et la réinitialisation.
 
 Ils n'ont pas été exécutés dans l'environnement Linux de ce dépôt.
 
@@ -339,8 +387,8 @@ Apple de l'utilisateur.
 
 ### Configurer Codemagic
 
-1. Pousser le dépôt sur GitLab (voir plus bas).
-2. Dans Codemagic, ajouter l'application et sélectionner le dépôt GitLab.
+1. Pousser le dépôt sur GitHub (voir plus bas).
+2. Dans Codemagic, ajouter l'application et sélectionner le dépôt GitHub.
 3. Vérifier que le fichier `codemagic.yaml` est détecté à la racine.
 4. Lancer manuellement le workflow `HabitFlow — build non signé (SideStore)`.
 5. Récupérer l'artefact `HabitFlow-unsigned.ipa`.
@@ -447,17 +495,18 @@ xcrun simctl list devices available
 - Un identifiant Apple gratuit impose le renouvellement périodique de la
   signature.
 
-## Publication sur GitLab
+## Publication sur GitHub
 
-Le dépôt Git local est déjà initialisé sur la branche `main`, mais aucun commit
-n'a été créé et rien n'a été poussé. Pour publier le projet :
+Le dépôt est publié sur GitHub à l'adresse
+`https://github.com/arthur-pbty/HabitFlow.git`, sur la branche `main`.
+
+Pour publier une évolution :
 
 ```bash
 git add .
-git commit -m "Création de HabitFlow"
-git remote add origin git@gitlab.com:<compte>/habitrack.git
-git push -u origin main
+git commit -m "Description de l'évolution"
+git push origin main
 ```
 
-Remplacer `<compte>` par le compte GitLab réel. Vérifier avant le premier push
-qu'aucun fichier local, certificat ou secret ne figure dans `git status`.
+Vérifier avant chaque push qu'aucun fichier local, certificat ou secret ne
+figure dans `git status`.

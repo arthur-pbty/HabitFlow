@@ -78,7 +78,7 @@ struct StatisticsCalculator: Sendable {
         let created = calendar.startOfDay(for: habit.createdAt)
         let effectiveEnd = effectiveEndDate(for: habit, today: today)
 
-        let total = habit.completions.filter { $0 <= today }.count
+        let total = habit.totalCompletions(through: today)
         guard effectiveEnd >= created else {
             return HabitStatistics(totalCompletions: total)
         }
@@ -116,17 +116,27 @@ struct StatisticsCalculator: Sendable {
             return HabitStatistics(totalCompletions: totalCompletions)
         }
 
-        let successes = expectedDays.filter { habit.completions.contains($0) }.count
-        let rate = min(1, Double(successes) / Double(expectedDays.count))
+        let target = habit.clampedDailyTarget
+        let completedUnits = expectedDays.reduce(0) { partial, day in
+            partial + min(habit.completionCount(on: day), target)
+        }
+        let opportunities = expectedDays.count * target
+        let rate = opportunities > 0
+            ? min(1, Double(completedUnits) / Double(opportunities))
+            : 0
+        let successes = completedUnits
 
         let graceToday = habit.pausedAt == nil && end == today
+        let isDayComplete: (Date) -> Bool = { day in
+            habit.completionCount(on: day) >= target
+        }
 
         var current = 0
         for day in expectedDays.reversed() {
-            if graceToday, day == end, !habit.completions.contains(day) {
+            if graceToday, day == end, !isDayComplete(day) {
                 continue
             }
-            if habit.completions.contains(day) {
+            if isDayComplete(day) {
                 current += 1
             } else {
                 break
@@ -136,7 +146,7 @@ struct StatisticsCalculator: Sendable {
         var best = 0
         var run = 0
         for day in expectedDays {
-            if habit.completions.contains(day) {
+            if isDayComplete(day) {
                 run += 1
                 best = max(best, run)
             } else {
@@ -149,7 +159,7 @@ struct StatisticsCalculator: Sendable {
             successRate: rate,
             currentStreak: current,
             bestStreak: best,
-            opportunities: expectedDays.count,
+            opportunities: opportunities,
             successes: successes,
             streakUnit: .days
         )
@@ -179,12 +189,14 @@ struct StatisticsCalculator: Sendable {
             let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) ?? cursor
             let weekEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
             let activeStart = max(cursor, created)
-            let activeEnd = min(weekEnd, end)
 
-            let inWeek = habit.completions.filter {
-                $0 >= activeStart && $0 < next && $0 <= end
+            let inWeek = habit.completionCounts.reduce(0) { partial, entry in
+                guard entry.key >= activeStart, entry.key < next, entry.key <= end else {
+                    return partial
+                }
+                return partial + max(0, entry.value)
             }
-            let successes = min(inWeek.count, target)
+            let successes = min(inWeek, target)
 
             // Une semaine interrompue par une pause reste neutre si son
             // objectif n'a pas été atteint : elle ne casse pas la série et
@@ -371,8 +383,11 @@ struct StatisticsCalculator: Sendable {
         case .daily, .specificDays:
             let engine = SchedulingEngine(calendar: calendar)
             let days = engine.expectedDays(for: habit, from: periodStart, through: periodEnd)
-            let done = days.filter { habit.completions.contains($0) }.count
-            return ProgressSummary(completed: done, expected: days.count)
+            let target = habit.clampedDailyTarget
+            let completed = days.reduce(0) { partial, day in
+                partial + min(habit.completionCount(on: day), target)
+            }
+            return ProgressSummary(completed: completed, expected: days.count * target)
         case .weekly:
             var completed = 0
             var expected = 0
@@ -386,11 +401,14 @@ struct StatisticsCalculator: Sendable {
                 let clippedStart = max(cursor, periodStart)
                 let clippedEnd = min(weekEnd, periodEnd)
                 if clippedStart <= clippedEnd {
-                    let inWeek = habit.completions.filter {
-                        $0 >= clippedStart && $0 <= clippedEnd
+                    let inWeek = habit.completionCounts.reduce(0) { partial, entry in
+                        guard entry.key >= clippedStart, entry.key <= clippedEnd else {
+                            return partial
+                        }
+                        return partial + max(0, entry.value)
                     }
                     expected += target
-                    completed += min(inWeek.count, target)
+                    completed += min(inWeek, target)
                 }
                 cursor = next
                 guardCounter += 1
@@ -408,7 +426,7 @@ struct StatisticsCalculator: Sendable {
 
         return (0..<count).reversed().compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let completed = habits.filter { $0.completions.contains(day) }.count
+            let completed = habits.filter { $0.isCompleted(on: day) }.count
             let expected = habits.filter { engine.isDue($0, on: day, now: now) }.count
             return DayActivity(date: day, completed: completed, expected: expected)
         }
