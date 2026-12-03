@@ -314,6 +314,7 @@ habitrack/
 ├── scripts/
 │   └── check.sh               # Vérifications locales : format, syntaxe, tests du domaine
 ├── docs/
+│   ├── AUDIT-RAPPORT.md       # Rapport final de l'audit
 │   └── AUDIT.md               # Audit technique et plan de refactorisation
 ├── Config/
 │   ├── HabitFlow-Info.plist

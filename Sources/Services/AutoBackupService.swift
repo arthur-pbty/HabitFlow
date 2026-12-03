@@ -1,12 +1,7 @@
 import Foundation
 import SwiftData
 
-/// Sauvegarde JSON automatique, une fois par semaine.
-///
-/// Deux destinations :
-/// - le dossier « HabitFlow > Sauvegardes » de l'app Fichiers, toujours ;
-/// - un dossier choisi par l'utilisateur (par exemple « Sur mon iPhone »),
-///   qui survit à une suppression de l'app ou à une signature expirée.
+/// Échecs propres à la sauvegarde automatique.
 enum AutoBackupError: LocalizedError {
     case storeUnavailable
     case externalFolderUnavailable
@@ -21,6 +16,12 @@ enum AutoBackupError: LocalizedError {
     }
 }
 
+/// Sauvegarde JSON automatique, une fois par semaine.
+///
+/// Deux destinations :
+/// - le dossier « HabitFlow > Sauvegardes » de l'app Fichiers, toujours ;
+/// - un dossier choisi par l'utilisateur (par exemple « Sur mon iPhone »),
+///   qui survit à une suppression de l'app ou à une signature expirée.
 @MainActor
 enum AutoBackupService {
     private static let enabledKey = "habitflow.autoBackup.enabled"
