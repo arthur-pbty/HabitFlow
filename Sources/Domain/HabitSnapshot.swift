@@ -6,6 +6,8 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
     case simple
     /// Le temps passé est compté jusqu'à atteindre l'objectif.
     case timer
+    /// Une quantité est cumulée (verres, pages, pas…) jusqu'à l'objectif.
+    case quantity
 
     var id: String { rawValue }
 
@@ -13,6 +15,7 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
         switch self {
         case .simple: "Simple"
         case .timer: "Minuteur"
+        case .quantity: "Quantité"
         }
     }
 
@@ -22,6 +25,8 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
             "Une validation en un geste, sans chronomètre."
         case .timer:
             "Le temps passé est compté. Chaque durée atteinte valide une fois l'habitude."
+        case .quantity:
+            "Une quantité est cumulée au fil de la journée (verres, pages, pas…). L'objectif atteint valide l'habitude."
         }
     }
 }

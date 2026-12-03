@@ -4,10 +4,12 @@ import SwiftData
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PreferencesStore.self) private var preferences
     @Query(sort: [SortDescriptor(\Habit.sortOrder), SortDescriptor(\Habit.createdAt)])
     private var habits: [Habit]
 
     @Bindable private var router = AppRouter.shared
+    @Bindable private var achievements = AchievementCenter.shared
 
     /// Déclenche le rafraîchissement du widget et des Live Activities à chaque
     /// modification pertinente, y compris depuis une action de notification.
@@ -64,6 +66,7 @@ struct RootView: View {
         }
         .tint(.accentColor)
         .task {
+            WidgetActionPerformer.drainPending()
             syncSharedState()
             await reconcileNotifications()
         }
@@ -72,6 +75,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            WidgetActionPerformer.drainPending()
             syncSharedState()
             Task { await reconcileNotifications() }
         }
@@ -86,6 +90,14 @@ struct RootView: View {
         .fullScreenCover(item: $router.pendingTimerHabit) { habit in
             TimerFocusView(habit: habit)
         }
+        .sheet(isPresented: $router.isShowingWeeklyReport) {
+            WeeklyReportView()
+        }
+        .sheet(item: $achievements.celebrating, onDismiss: {
+            achievements.dismissCurrent()
+        }) { achievement in
+            AchievementUnlockedView(achievement: achievement)
+        }
     }
 
     /// Aligne l'instantané du widget et les Live Activities sur les données.
@@ -93,6 +105,7 @@ struct RootView: View {
     private func syncSharedState() {
         WidgetUpdater.refresh(habits: habits)
         LiveActivityManager.shared.syncAll(habits: habits)
+        AchievementCenter.shared.evaluate(habits: habits)
     }
 
     /// Synchronise les rappels avec les habitudes, sans jamais demander
@@ -102,6 +115,9 @@ struct RootView: View {
         do {
             let habits = try context.fetch(FetchDescriptor<Habit>())
             await NotificationService.shared.reconcile(habits: habits)
+            await NotificationService.shared.scheduleWeeklyReport(
+                enabled: preferences.weeklyReportEnabled
+            )
         } catch {
             // Le tableau de bord reste utilisable même si les rappels ne
             // peuvent pas être synchronisés.

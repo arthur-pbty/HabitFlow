@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import SwiftUI
 import WidgetKit
@@ -42,7 +43,7 @@ struct TodayWidget: Widget {
                 .environment(\.locale, Locale(identifier: "fr_FR"))
         }
         .configurationDisplayName("Aujourd'hui")
-        .description("Vos habitudes prévues aujourd'hui, en widget et sur l'écran verrouillé.")
+        .description("Vos habitudes du jour : touchez le cercle pour valider sans ouvrir l'app.")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,
@@ -215,34 +216,78 @@ private struct HabitWidgetRow: View {
         URL(string: "\(HabitFlowShared.deepLinkScheme)://habit/\(habit.id.uuidString)")
     }
 
+    private var tint: Color { Color(widgetHex: habit.colorHex) }
+
     var body: some View {
-        Link(destination: link ?? URL(string: "\(HabitFlowShared.deepLinkScheme)://today")!) {
-            HStack(spacing: 7) {
-                Image(systemName: habit.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.callout)
-                    .foregroundStyle(
-                        habit.isCompleted
-                            ? Color(widgetHex: habit.colorHex)
-                            : Color.secondary
-                    )
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(habit.name)
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                        .strikethrough(habit.isCompleted, color: .secondary)
-                    if let detail = habit.detail {
-                        Text(detail)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: 0)
+        HStack(spacing: 7) {
+            Button(intent: ToggleHabitWidgetIntent(habitID: habit.id)) {
+                actionIcon
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityAction)
+
+            Link(destination: link ?? URL(string: "\(HabitFlowShared.deepLinkScheme)://today")!) {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(habit.name)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(1)
+                            .strikethrough(habit.isCompleted, color: .secondary)
+                        if let detail = habit.detail {
+                            Text(detail)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .tint(.primary)
         }
-        .tint(.primary)
+    }
+
+    @ViewBuilder
+    private var actionIcon: some View {
+        if habit.isCompleted {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.callout)
+                .foregroundStyle(tint)
+        } else if habit.isQuantity || habit.isTimer {
+            ZStack {
+                Circle()
+                    .stroke(Color.secondary.opacity(0.35), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: habit.progress ?? 0)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(
+                    systemName: habit.isQuantity
+                        ? "plus"
+                        : ((habit.isRunning ?? false) ? "pause.fill" : "play.fill")
+                )
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(tint)
+            }
+            .frame(width: 17, height: 17)
+        } else {
+            Image(systemName: "circle")
+                .font(.callout)
+                .foregroundStyle(Color.secondary)
+        }
+    }
+
+    private var accessibilityAction: String {
+        if habit.isCompleted { return "Annuler \(habit.name)" }
+        if habit.isQuantity { return "Ajouter à \(habit.name)" }
+        if habit.isTimer {
+            return (habit.isRunning ?? false)
+                ? "Mettre en pause \(habit.name)"
+                : "Démarrer \(habit.name)"
+        }
+        return "Valider \(habit.name)"
     }
 }
 

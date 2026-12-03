@@ -1,0 +1,54 @@
+import Foundation
+import SwiftData
+
+/// Exécute dans l'application les actions déclenchées depuis le widget.
+@MainActor
+enum WidgetActionPerformer {
+    static func perform(habitID: UUID, now: Date = .now) {
+        let context = AppEnvironment.shared.container.mainContext
+        let descriptor = FetchDescriptor<Habit>(
+            predicate: #Predicate { $0.id == habitID }
+        )
+        guard let habit = try? context.fetch(descriptor).first,
+              !habit.isPaused
+        else { return }
+
+        let service = HabitService(context: context)
+        do {
+            switch habit.completionMode {
+            case .simple:
+                try service.toggleCompletion(for: habit, on: now)
+            case .quantity:
+                if habit.isTargetReached(on: now) {
+                    try service.toggleCompletion(for: habit, on: now)
+                } else {
+                    try service.addQuantity(habit.effectiveQuantityStep, for: habit, on: now)
+                }
+            case .timer:
+                if habit.timerRunningSince != nil {
+                    try service.pauseTimer(for: habit, now: now)
+                } else if habit.isTargetReached(on: now) {
+                    try service.toggleCompletion(for: habit, on: now)
+                } else {
+                    try service.startTimer(for: habit, now: now)
+                }
+            }
+        } catch {
+            // L'action échoue silencieusement : le widget est rafraîchi avec
+            // l'état réel ci-dessous.
+        }
+
+        LiveActivityManager.shared.sync(for: habit)
+        NotificationActionHandler.refreshSharedState(context: context)
+        if habit.reminderEnabled {
+            Task { await NotificationService.shared.schedule(for: habit) }
+        }
+    }
+
+    /// Rejoue les appuis enregistrés par l'extension widget.
+    static func drainPending() {
+        for habitID in WidgetPendingActions.drain() {
+            perform(habitID: habitID)
+        }
+    }
+}

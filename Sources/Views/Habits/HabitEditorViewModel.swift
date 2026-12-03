@@ -27,6 +27,14 @@ final class HabitEditorViewModel {
     var reminderMinute: Int
     var reminderLeadMinutes: Int
     var reminderRepeatMinutes: Int
+    var category: HabitCategory
+    var timeOfDay: TimeOfDay
+    var quantityGoal: Int
+    var quantityUnit: String
+    var quantityStep: Int
+    var healthMetric: HealthMetric
+    /// Modèle appliqué, affiché comme rappel dans l'éditeur.
+    var appliedTemplateName: String?
 
     private let originalHabit: Habit?
 
@@ -49,6 +57,10 @@ final class HabitEditorViewModel {
         if timerGoalMinutes < 1 || timerGoalMinutes > 1_440 { return false }
         if cycleWeeks < 1 || cycleWeeks > HabitSnapshot.maxCycleWeeks { return false }
         if timesPerMonth < 1 || timesPerMonth > HabitSnapshot.maxMonthlyTarget { return false }
+        if completionMode == .quantity {
+            if quantityGoal < 1 || quantityGoal > QuantityMath.maxGoal { return false }
+            if quantityStep < 1 || quantityStep > QuantityMath.maxStep { return false }
+        }
 
         switch frequency {
         case .weekly:
@@ -67,6 +79,9 @@ final class HabitEditorViewModel {
         }
         if usesLetterIcon, sanitizedLetter.isEmpty {
             return "Saisissez une lettre ou choisissez un symbole."
+        }
+        if completionMode == .quantity, quantityGoal < 1 {
+            return "Indiquez une quantité à atteindre."
         }
         return nil
     }
@@ -98,6 +113,47 @@ final class HabitEditorViewModel {
         self.reminderMinute = habit?.reminderMinute ?? 0
         self.reminderLeadMinutes = habit?.reminderLeadMinutes ?? 0
         self.reminderRepeatMinutes = habit?.reminderRepeatMinutes ?? 0
+        self.category = habit?.category ?? .none
+        self.timeOfDay = habit?.timeOfDay ?? .anytime
+        self.quantityGoal = habit?.effectiveQuantityGoal ?? 8
+        self.quantityUnit = habit?.quantityUnit ?? ""
+        self.quantityStep = habit?.effectiveQuantityStep ?? 1
+        self.healthMetric = habit?.healthMetric ?? .none
+    }
+
+    /// Remplit le formulaire à partir d'un modèle d'habitude.
+    func apply(_ template: HabitTemplate) {
+        name = template.name
+        details = template.details
+        goal = template.goal
+        symbolName = template.symbolName
+        usesLetterIcon = false
+        letterIcon = ""
+        colorHex = template.colorHex
+        category = template.category
+        timeOfDay = template.timeOfDay
+        frequency = template.frequency
+        weekdays = template.weekdays
+        timesPerWeek = template.timesPerWeek
+        dailyTarget = template.dailyTarget
+        completionMode = template.completionMode
+        timerGoalMinutes = max(1, template.timerMinutes)
+        quantityGoal = max(1, template.quantityGoal)
+        quantityUnit = template.quantityUnit
+        quantityStep = max(1, template.quantityStep)
+        healthMetric = template.healthMetric
+        appliedTemplateName = template.name
+    }
+
+    /// Ajuste objectif, unité et pas lorsqu'une mesure Santé est choisie.
+    func applyHealthDefaults(for metric: HealthMetric) {
+        guard metric != .none else { return }
+        completionMode = .quantity
+        quantityUnit = metric.unit
+        quantityStep = metric.defaultStep
+        if quantityGoal < metric.defaultStep {
+            quantityGoal = metric.defaultGoal
+        }
     }
 
     private var clampedCycleWeeks: Int {
@@ -171,7 +227,13 @@ final class HabitEditorViewModel {
         habit.reminderMinute = min(max(reminderMinute, 0), 59)
         habit.reminderLeadMinutes = min(max(reminderLeadMinutes, 0), 720)
         habit.reminderRepeatMinutes = min(max(reminderRepeatMinutes, 0), 720)
-        if previousMode == .timer, completionMode == .simple {
+        habit.category = category
+        habit.timeOfDay = timeOfDay
+        habit.quantityGoal = min(max(quantityGoal, 1), QuantityMath.maxGoal)
+        habit.quantityUnit = quantityUnit.trimmingCharacters(in: .whitespacesAndNewlines)
+        habit.quantityStep = min(max(quantityStep, 1), QuantityMath.maxStep)
+        habit.healthMetric = completionMode == .quantity ? healthMetric : .none
+        if previousMode == .timer, completionMode != .timer {
             habit.timerRunningSince = nil
         }
         habit.updatedAt = .now

@@ -29,6 +29,7 @@ struct StatisticsView: View {
                     .padding(.top, 24)
                 } else {
                     overviewSection
+                    motivationSection
                     progressionSection
                     activitySection
                     weeklyChartSection
@@ -52,6 +53,66 @@ struct StatisticsView: View {
             if phase == .active {
                 model.refresh(habits: habits)
             }
+        }
+    }
+
+    // MARK: - Motivation
+
+    private var badgeSummary: (unlocked: Int, total: Int, next: AchievementProgress?) {
+        let progress = AchievementCalculator().progress(
+            habits: habits.map(\.snapshot),
+            journalEntries: habits.reduce(0) { $0 + $1.journalEntryCount }
+        )
+        let next = progress
+            .filter { !$0.isUnlocked }
+            .max { $0.fraction < $1.fraction }
+        return (progress.filter(\.isUnlocked).count, progress.count, next)
+    }
+
+    private var motivationSection: some View {
+        let summary = badgeSummary
+        return HStack(spacing: 12) {
+            NavigationLink {
+                AchievementsView()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Badges", systemImage: "rosette")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.yellow)
+                    Text("\(summary.unlocked)/\(summary.total)")
+                        .font(.title3.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text(summary.next.map { "Prochain : \($0.achievement.title)" } ?? "Tous débloqués")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground(padding: 14)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                AppRouter.shared.showWeeklyReport()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Bilan", systemImage: "doc.text.magnifyingglass")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Text("\(model.aggregate.weekly.percentage) %")
+                        .font(.title3.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text("Semaine en cours")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground(padding: 14)
+            }
+            .buttonStyle(.plain)
         }
     }
 

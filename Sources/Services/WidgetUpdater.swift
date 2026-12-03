@@ -26,7 +26,10 @@ enum WidgetUpdater {
                 letterIcon: habit.displayLetter,
                 colorHex: habit.colorHex,
                 isCompleted: habit.isCompleted(on: now, calendar: calendar),
-                detail: detail(for: habit, on: now, calendar: calendar)
+                detail: detail(for: habit, on: now, calendar: calendar),
+                mode: habit.completionMode.rawValue,
+                progress: progress(for: habit, on: now, calendar: calendar),
+                isRunning: habit.timerRunningSince != nil
             )
         }
         let completed = due.filter { $0.isCompleted(on: now, calendar: calendar) }.count
@@ -99,11 +102,41 @@ enum WidgetUpdater {
         refresh(habits: habits, now: now)
     }
 
+    /// Avancement du jour, de 0 à 1, selon le mode de validation.
+    private static func progress(for habit: Habit, on date: Date, calendar: Calendar) -> Double {
+        switch habit.completionMode {
+        case .quantity:
+            return QuantityMath.fraction(
+                amount: habit.quantity(on: date, calendar: calendar),
+                goal: habit.dailyQuantityGoal
+            )
+        case .timer:
+            let goal = habit.effectiveTimerGoalSeconds * max(1, habit.clampedDailyTarget)
+            return min(1, Double(habit.timerSeconds(on: date, now: date, calendar: calendar)) / Double(max(goal, 1)))
+        case .simple:
+            if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
+            let target = habit.frequency.usesPeriodTarget
+                ? habit.effectivePeriodTarget
+                : habit.clampedDailyTarget
+            let count = habit.frequency.usesPeriodTarget
+                ? habit.periodCompletionCount(containing: date, calendar: calendar)
+                : habit.completionCount(on: date, calendar: calendar)
+            return min(1, Double(count) / Double(max(target, 1)))
+        }
+    }
+
     private static func detail(
         for habit: Habit,
         on date: Date,
         calendar: Calendar
     ) -> String? {
+        if habit.completionMode == .quantity {
+            return QuantityMath.label(
+                amount: habit.quantity(on: date, calendar: calendar),
+                goal: habit.dailyQuantityGoal,
+                unit: habit.displayQuantityUnit
+            )
+        }
         if habit.frequency.usesPeriodTarget {
             let count = habit.periodCompletionCount(containing: date, calendar: calendar)
             return "\(count)/\(habit.effectivePeriodTarget) \(periodLabel(for: habit))"

@@ -17,14 +17,15 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (34 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (52 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
 >
-> Version 1.3.0 (build 4) : sauvegarde exportable, App Intents Siri et
-> Raccourcis, widget « Semaine » et écran verrouillé, statistiques annuelles et
-> minuteur immersif.
+> Version 1.4.0 (build 5) : journal (note et humeur), modèles d'habitudes,
+> habitudes à quantité, jokers de série, catégories et réorganisation, moments
+> de la journée, badges, bilan hebdomadaire, synchronisation Santé et widget
+> interactif.
 
 ## Sommaire
 
@@ -42,6 +43,33 @@ ne dépend d'aucun service externe.
 12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
+
+### Nouveautés 1.4.0
+
+- **Journal** : après une validation, une note et une humeur (5 niveaux)
+  peuvent être ajoutées depuis la fiche ou le menu contextuel du tableau de
+  bord. Elles apparaissent dans l'historique et dans la sauvegarde.
+- **Modèles** : 15 habitudes prêtes à l'emploi (eau, pas, lecture, méditation,
+  sport…), proposées à la création et entièrement modifiables.
+- **Quantité** : un objectif chiffré avec unité et pas (« 8 verres »,
+  « 20 pages »). Le bouton « + » de la ligne ajoute un pas ; la fiche propose
+  −, +, multiples, « atteindre l'objectif » et remise à zéro.
+- **Jokers de série** : jusqu'à 5 par mois et par habitude (2 par défaut,
+  réglable). Un joker couvre un jour manqué des 14 derniers jours : il ne
+  compte ni comme réussite ni comme échec.
+- **Catégories et ordre** : filtres par catégorie sur le tableau de bord,
+  glisser-déposer dans l'onglet Habitudes (« Modifier »).
+- **Moments de la journée** : matin, après-midi, soir ; le moment en cours
+  s'affiche en premier.
+- **Badges** : 17 badges calculés sur l'historique réel (validations, séries,
+  journées parfaites, journal), avec une célébration au déblocage.
+- **Bilan hebdomadaire** : page consultable semaine par semaine et
+  notification optionnelle le dimanche à 19 h.
+- **Santé** : une habitude à quantité peut lire pas, minutes d'exercice, de
+  pleine conscience, énergie active, distance ou étages. La lecture est faite à
+  l'ouverture ; une saisie manuelle plus élevée est conservée.
+- **Widget interactif** : le cercle de chaque ligne valide, ajoute un pas ou
+  démarre/met en pause le minuteur sans ouvrir l'app.
 
 ### Aujourd'hui
 
@@ -312,6 +340,9 @@ versionné.
   sont synchronisées dans l'historique.
 - Un ajustement manuel permet d'ajouter ou de retirer du temps si le minuteur
   n'a pas été démarré au bon moment.
+- **Quantité** : la quantité est cumulée par jour. Chaque tranche égale à
+  l'objectif ajoute une validation (plafonnée à l'objectif quotidien) ; en cas
+  de baisse, les validations sans note sont retirées en premier.
 
 ### Séries
 
@@ -514,6 +545,12 @@ SideStore gère le renouvellement selon sa configuration.
 - Les notifications sont uniquement locales.
 - La suppression totale efface les habitudes, l'historique et les préférences.
 - Aucun identifiant Apple ni secret de signature n'est présent dans le dépôt.
+- Santé est uniquement lu, jamais écrit, et seulement pour les habitudes liées.
+
+> Avec la compilation non signée de Codemagic, les entitlements (App Group,
+> HealthKit) dépendent de la re-signature faite par SideStore. Si Santé ou le
+> partage avec le widget ne sont pas accordés, l'app reste utilisable : la
+> quantité se saisit à la main et le widget se met à jour à l'ouverture.
 
 ## Utilisation quotidienne
 

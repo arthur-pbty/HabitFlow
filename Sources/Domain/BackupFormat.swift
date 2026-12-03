@@ -29,6 +29,10 @@ struct HabitFlowBackup: Codable, Sendable {
         let day: Date
         let createdAt: Date
         let durationSeconds: Int
+        /// Note du journal (1.4.0). Absente des sauvegardes plus anciennes.
+        var note: String? = nil
+        /// Humeur du journal, de 1 à 5 (1.4.0).
+        var mood: Int? = nil
     }
 
     struct HabitRecord: Codable, Sendable {
@@ -61,6 +65,17 @@ struct HabitFlowBackup: Codable, Sendable {
         let vacations: [HabitVacation]
         let timerProgress: [TimerProgressRecord]
         let completions: [CompletionRecord]
+
+        // Champs ajoutés en 1.4.0 : optionnels pour relire les anciennes
+        // sauvegardes sans changer de version de format.
+        var category: String? = nil
+        var timeOfDay: String? = nil
+        var quantityGoal: Int? = nil
+        var quantityUnit: String? = nil
+        var quantityStep: Int? = nil
+        var quantityProgress: [TimerProgressRecord]? = nil
+        var healthMetric: String? = nil
+        var freezeDays: [Date]? = nil
     }
 }
 

@@ -56,6 +56,25 @@ final class Habit {
     /// Périodes de vacances ou de suspension programmée (JSON).
     var vacationsData: Data?
 
+    // MARK: 1.4.0
+
+    /// Catégorie (`HabitCategory.rawValue`), vide si aucune.
+    var categoryRawValue: String = ""
+    /// Moment de la journée (`TimeOfDay.rawValue`).
+    var timeOfDayRawValue: String = TimeOfDay.anytime.rawValue
+    /// Quantité correspondant à une validation (mode quantité).
+    var quantityGoal: Int = 8
+    /// Unité affichée, par exemple « verres » ou « pages ».
+    var quantityUnit: String = ""
+    /// Pas d'incrément proposé par les boutons +/-.
+    var quantityStep: Int = 1
+    /// Quantité cumulée par jour, encodée en JSON.
+    var quantityProgressData: Data?
+    /// Source Santé alimentant automatiquement la quantité du jour.
+    var healthMetricRawValue: String = ""
+    /// Jours couverts par un joker de série (JSON).
+    var freezeDaysData: Data?
+
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
 
@@ -88,7 +107,15 @@ final class Habit {
         cycleWeeks: Int = 1,
         timesPerMonth: Int = 8,
         exceptionDays: Set<Date> = [],
-        vacations: [HabitVacation] = []
+        vacations: [HabitVacation] = [],
+        category: HabitCategory = .none,
+        timeOfDay: TimeOfDay = .anytime,
+        quantityGoal: Int = 8,
+        quantityUnit: String = "",
+        quantityStep: Int = 1,
+        quantityProgress: [Date: Int] = [:],
+        healthMetric: HealthMetric = .none,
+        freezeDays: Set<Date> = []
     ) {
         self.id = id
         self.name = name
@@ -126,6 +153,14 @@ final class Habit {
         self.timesPerMonth = min(max(timesPerMonth, 1), HabitSnapshot.maxMonthlyTarget)
         self.exceptionDaysData = Self.encodePausedDays(exceptionDays)
         self.vacationsData = try? JSONEncoder().encode(vacations)
+        self.categoryRawValue = category.rawValue
+        self.timeOfDayRawValue = timeOfDay.rawValue
+        self.quantityGoal = min(max(quantityGoal, 1), QuantityMath.maxGoal)
+        self.quantityUnit = quantityUnit.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.quantityStep = min(max(quantityStep, 1), QuantityMath.maxStep)
+        self.quantityProgressData = Self.encodeTimerProgress(quantityProgress)
+        self.healthMetricRawValue = healthMetric.rawValue
+        self.freezeDaysData = Self.encodePausedDays(freezeDays)
     }
 }
 
@@ -204,6 +239,87 @@ extension Habit {
     }
 
     var isPaused: Bool { pausedAt != nil }
+
+    var category: HabitCategory {
+        get { HabitCategory(storedValue: categoryRawValue) }
+        set { categoryRawValue = newValue.rawValue }
+    }
+
+    var timeOfDay: TimeOfDay {
+        get { TimeOfDay(storedValue: timeOfDayRawValue) }
+        set { timeOfDayRawValue = newValue.rawValue }
+    }
+
+    var healthMetric: HealthMetric {
+        get { HealthMetric(storedValue: healthMetricRawValue) }
+        set { healthMetricRawValue = newValue.rawValue }
+    }
+
+    /// Quantité d'une validation, bornée.
+    var effectiveQuantityGoal: Int {
+        min(max(quantityGoal, 1), QuantityMath.maxGoal)
+    }
+
+    /// Quantité visée sur une journée : l'objectif d'une validation multiplié
+    /// par l'objectif quotidien (une seule tranche pour les fréquences à
+    /// objectif de période).
+    var dailyQuantityGoal: Int {
+        frequency.usesPeriodTarget
+            ? effectiveQuantityGoal
+            : effectiveQuantityGoal * clampedDailyTarget
+    }
+
+    /// Pas d'incrément, borné.
+    var effectiveQuantityStep: Int {
+        min(max(quantityStep, 1), QuantityMath.maxStep)
+    }
+
+    /// Unité affichée, avec une valeur par défaut lisible.
+    var displayQuantityUnit: String {
+        let unit = quantityUnit.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !unit.isEmpty { return unit }
+        return healthMetric.unit
+    }
+
+    /// Quantité cumulée par jour.
+    var quantityProgress: [Date: Int] {
+        get { Self.decodeDailyValues(quantityProgressData) }
+        set { quantityProgressData = Self.encodeTimerProgress(newValue) }
+    }
+
+    func quantity(on date: Date, calendar: Calendar = .habitFlow) -> Int {
+        quantityProgress[calendar.startOfDay(for: date)] ?? 0
+    }
+
+    func setQuantity(_ amount: Int, on date: Date, calendar: Calendar = .habitFlow) {
+        var progress = quantityProgress
+        let day = calendar.startOfDay(for: date)
+        let clamped = max(0, amount)
+        if clamped == 0 {
+            progress.removeValue(forKey: day)
+        } else {
+            progress[day] = clamped
+        }
+        quantityProgress = progress
+    }
+
+    /// Jours couverts par un joker de série.
+    var freezeDays: Set<Date> {
+        get {
+            guard let freezeDaysData,
+                  let dates = try? JSONDecoder().decode([Date].self, from: freezeDaysData)
+            else { return [] }
+            return Set(dates.map { Calendar.habitFlow.startOfDay(for: $0) })
+        }
+        set {
+            freezeDaysData = Self.encodePausedDays(newValue)
+        }
+    }
+
+    /// Nombre de notes écrites dans le journal de cette habitude.
+    var journalEntryCount: Int {
+        completions.filter(\.hasJournalEntry).count
+    }
 
     var displayLetter: String {
         String(letterIcon.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased()
@@ -315,20 +431,7 @@ extension Habit {
 
     /// Temps cumulé par jour, hors minuteur en cours.
     var timerProgress: [Date: Int] {
-        get {
-            guard let timerProgressData,
-                  let entries = try? JSONDecoder().decode(
-                    [TimerProgressEntry].self,
-                    from: timerProgressData
-                  )
-            else { return [:] }
-            let calendar = Calendar.habitFlow
-            var result: [Date: Int] = [:]
-            for entry in entries where entry.seconds > 0 {
-                result[calendar.startOfDay(for: entry.day)] = entry.seconds
-            }
-            return result
-        }
+        get { Self.decodeDailyValues(timerProgressData) }
         set {
             timerProgressData = Self.encodeTimerProgress(newValue)
         }
@@ -340,6 +443,18 @@ extension Habit {
         var days = pausedDays
         days.insert(calendar.startOfDay(for: date))
         pausedDays = days
+    }
+
+    private static func decodeDailyValues(_ data: Data?) -> [Date: Int] {
+        guard let data,
+              let entries = try? JSONDecoder().decode([TimerProgressEntry].self, from: data)
+        else { return [:] }
+        let calendar = Calendar.habitFlow
+        var result: [Date: Int] = [:]
+        for entry in entries where entry.seconds > 0 {
+            result[calendar.startOfDay(for: entry.day)] = entry.seconds
+        }
+        return result
     }
 
     private static func encodePausedDays(_ days: Set<Date>) -> Data? {
@@ -422,7 +537,7 @@ extension Habit {
             timesPerMonth: clampedTimesPerMonth,
             pausedAt: pausedAt,
             pausedDays: pausedDays,
-            excludedDays: exceptionDays,
+            excludedDays: exceptionDays.union(freezeDays),
             vacations: vacations,
             completions: Set(counts.keys),
             completionCounts: counts,

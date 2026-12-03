@@ -31,6 +31,10 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>HabitFlow lit vos pas, minutes d'exercice, de pleine conscience et autres mesures pour valider automatiquement les habitudes que vous liez à Santé. Rien n'est écrit ni envoyé.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>HabitFlow n'écrit aucune donnée dans Santé.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSRequiresIPhoneOS</key>

@@ -9,6 +9,7 @@ struct HabitEditorView: View {
 
     @State private var model: HabitEditorViewModel
     @State private var showingSymbolPicker = false
+    @State private var showingTemplates = false
     @State private var activeAlert: EditorAlert?
     @State private var newExceptionDate = Date.now
     @State private var newVacationStart = Date.now
@@ -21,8 +22,12 @@ struct HabitEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !model.isEditing {
+                    templateSection
+                }
                 identitySection
                 appearanceSection
+                organizationSection
                 frequencySection
                 exceptionVacationSection
                 reminderSection
@@ -52,6 +57,17 @@ struct HabitEditorView: View {
             .sheet(isPresented: $showingSymbolPicker) {
                 SymbolPickerView(selectedSymbol: $model.symbolName)
             }
+            .sheet(isPresented: $showingTemplates) {
+                TemplatePickerView { template in
+                    model.apply(template)
+                    Haptics.success()
+                }
+            }
+            .onChange(of: model.healthMetric) { _, metric in
+                guard metric != .none else { return }
+                model.applyHealthDefaults(for: metric)
+                requestHealthAccess(for: metric)
+            }
             .onChange(of: model.frequency) { _, newValue in
                 clampPeriodTarget(for: newValue)
             }
@@ -80,6 +96,12 @@ struct HabitEditorView: View {
                         },
                         secondaryButton: .cancel(Text("Plus tard"))
                     )
+                case .healthError(let message):
+                    Alert(
+                        title: Text("Santé indisponible"),
+                        message: Text(message + " La quantité reste modifiable à la main."),
+                        dismissButton: .default(Text("OK"))
+                    )
                 case .saveError(let message):
                     Alert(
                         title: Text("Enregistrement impossible"),
@@ -92,6 +114,106 @@ struct HabitEditorView: View {
     }
 
     // MARK: - Sections
+
+    private var templateSection: some View {
+        Section {
+            Button {
+                showingTemplates = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.appliedTemplateName.map { "Modèle : \($0)" } ?? "Partir d'un modèle")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Text("Eau, lecture, méditation, sport… prêts à l'emploi et modifiables.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    private var organizationSection: some View {
+        Section {
+            Picker(selection: $model.category) {
+                ForEach(HabitCategory.selectable) { category in
+                    Label(category.title, systemImage: category.symbolName).tag(category)
+                }
+            } label: {
+                Label("Catégorie", systemImage: "tag")
+            }
+            .pickerStyle(.menu)
+
+            Picker(selection: $model.timeOfDay) {
+                ForEach(TimeOfDay.allCases) { moment in
+                    Label(moment.title, systemImage: moment.symbolName).tag(moment)
+                }
+            } label: {
+                Label("Moment", systemImage: "clock")
+            }
+            .pickerStyle(.menu)
+        } header: {
+            Text("Organisation")
+        } footer: {
+            Text("Le tableau de bord regroupe les habitudes par moment de la journée et peut les filtrer par catégorie.")
+        }
+    }
+
+    @ViewBuilder
+    private var quantityFields: some View {
+        HStack {
+            Text("Objectif")
+            Spacer(minLength: 12)
+            TextField("Quantité", value: $model.quantityGoal, format: .number)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 110)
+        }
+
+        HStack {
+            Text("Unité")
+            Spacer(minLength: 12)
+            TextField("verres, pages, km…", text: $model.quantityUnit)
+                .multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+                .frame(maxWidth: 170)
+        }
+
+        HStack {
+            Text("Pas des boutons + et −")
+            Spacer(minLength: 12)
+            TextField("Pas", value: $model.quantityStep, format: .number)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 90)
+        }
+
+        if HealthService.isAvailable {
+            Picker(selection: $model.healthMetric) {
+                ForEach(HealthMetric.allCases) { metric in
+                    Label(metric.title, systemImage: metric.symbolName).tag(metric)
+                }
+            } label: {
+                Label("Synchroniser avec Santé", systemImage: "heart.text.square")
+            }
+            .pickerStyle(.menu)
+
+            if model.healthMetric != .none {
+                Text("La quantité du jour est relue dans Santé à chaque ouverture de l'app. Une saisie manuelle plus élevée est conservée.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
 
     private var identitySection: some View {
         Section {
@@ -224,6 +346,10 @@ struct HabitEditorView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            if model.completionMode == .quantity {
+                quantityFields
+            }
 
             if model.completionMode == .timer {
                 Stepper(
@@ -542,6 +668,16 @@ struct HabitEditorView: View {
         UIApplication.shared.open(url)
     }
 
+    private func requestHealthAccess(for metric: HealthMetric) {
+        Task {
+            do {
+                try await HealthService.requestAuthorization(for: [metric])
+            } catch {
+                activeAlert = .healthError(error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - Sauvegarde
 
     private func save() {
@@ -566,12 +702,14 @@ struct HabitEditorView: View {
 private enum EditorAlert: Identifiable {
     case reminderPrimer
     case notificationsDenied
+    case healthError(String)
     case saveError(String)
 
     var id: String {
         switch self {
         case .reminderPrimer: "reminderPrimer"
         case .notificationsDenied: "notificationsDenied"
+        case .healthError: "healthError"
         case .saveError: "saveError"
         }
     }

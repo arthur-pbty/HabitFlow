@@ -4,6 +4,7 @@ import SwiftData
 struct HabitDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(PreferencesStore.self) private var preferences
     @AppStorage("habitflow.detail.heatmapDays") private var heatmapRange = 21
 
     let habit: Habit
@@ -13,6 +14,8 @@ struct HabitDetailView: View {
     @State private var showingTimerFocus = false
     @State private var activeAlert: DetailAlert?
     @State private var isDeleted = false
+    @State private var journalTarget: JournalTarget?
+    @State private var isSyncingHealth = false
 
     private var calendar: Calendar { .habitFlow }
     private var tint: Color { Color(hex: habit.colorHex) }
@@ -27,6 +30,18 @@ struct HabitDetailView: View {
 
     private var isTimerHabit: Bool {
         habit.completionMode == .timer
+    }
+
+    private var isQuantityHabit: Bool {
+        habit.completionMode == .quantity
+    }
+
+    private var todayQuantity: Int {
+        habit.quantity(on: now, calendar: calendar)
+    }
+
+    private var freezePolicy: StreakFreezePolicy {
+        preferences.freezePolicy
     }
 
     private var todayCount: Int {
@@ -91,10 +106,18 @@ struct HabitDetailView: View {
         }
         return grouped
             .map { day, completions in
-                DayHistory(
+                let journal = completions
+                    .filter(\.hasJournalEntry)
+                    .max { $0.createdAt < $1.createdAt }
+                return DayHistory(
                     day: day,
                     count: completions.count,
-                    durationSeconds: completions.reduce(0) { $0 + $1.durationSeconds }
+                    durationSeconds: completions.reduce(0) { $0 + $1.durationSeconds },
+                    quantity: habit.completionMode == .quantity
+                        ? habit.quantity(on: day, calendar: calendar)
+                        : 0,
+                    note: journal?.trimmedNote ?? "",
+                    mood: journal?.mood
                 )
             }
             .sorted { $0.day > $1.day }
@@ -128,6 +151,9 @@ struct HabitDetailView: View {
         .fullScreenCover(isPresented: $showingTimerFocus) {
             TimerFocusView(habit: habit)
         }
+        .sheet(item: $journalTarget) { target in
+            JournalEditorView(habit: habit, day: target.day)
+        }
         .alert(item: $activeAlert) { alert in
             switch alert {
             case .delete:
@@ -160,7 +186,9 @@ struct HabitDetailView: View {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
                 header
                 todaySection
+                journalPrompt
                 statisticsSection
+                freezeSection
                 heatmapSection
                 historySection
                 managementSection
@@ -236,8 +264,289 @@ struct HabitDetailView: View {
     private var todaySection: some View {
         if isDueToday, isTimerHabit {
             timerCard
+        } else if isDueToday, isQuantityHabit {
+            quantityCard
         } else {
             todayAction
+        }
+    }
+
+    // MARK: - Quantité
+
+    private var quantityCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Quantité", systemImage: "plus.forwardslash.minus")
+                    .font(.headline)
+                Spacer(minLength: 8)
+                Text(
+                    QuantityMath.label(
+                        amount: todayQuantity,
+                        goal: habit.dailyQuantityGoal,
+                        unit: habit.displayQuantityUnit
+                    )
+                )
+                .font(.system(.title3, design: .rounded, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(isTargetReachedToday ? tint : Color.primary)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            }
+
+            ProgressView(
+                value: QuantityMath.fraction(amount: todayQuantity, goal: habit.dailyQuantityGoal)
+            )
+            .tint(tint)
+            .scaleEffect(x: 1, y: 1.6, anchor: .center)
+
+            if isTargetReachedToday {
+                Label("Objectif atteint", systemImage: "checkmark.seal.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tint)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    addQuantity(-habit.effectiveQuantityStep)
+                } label: {
+                    Image(systemName: "minus")
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .tint(tint)
+                .disabled(todayQuantity == 0)
+                .accessibilityLabel("Retirer \(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)")
+
+                Button {
+                    addQuantity(habit.effectiveQuantityStep)
+                } label: {
+                    Label("+\(habit.effectiveQuantityStep) \(habit.displayQuantityUnit)", systemImage: "plus")
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .tint(tint)
+
+                Menu {
+                    ForEach([2, 5, 10], id: \.self) { factor in
+                        Button("+\(factor * habit.effectiveQuantityStep) \(habit.displayQuantityUnit)") {
+                            addQuantity(factor * habit.effectiveQuantityStep)
+                        }
+                    }
+                    Divider()
+                    if !isTargetReachedToday {
+                        Button("Atteindre l'objectif") {
+                            addQuantity(max(0, habit.dailyQuantityGoal - todayQuantity))
+                        }
+                    }
+                    Button("Remettre à zéro", role: .destructive) {
+                        addQuantity(-todayQuantity)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
+                .tint(tint)
+                .accessibilityLabel("Plus d'options")
+            }
+
+            if habit.healthMetric != .none {
+                Button {
+                    Task { await syncHealth() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isSyncingHealth {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "heart.text.square")
+                        }
+                        Text("Relire « \(habit.healthMetric.title) » dans Santé")
+                    }
+                    .font(.footnote.weight(.medium))
+                }
+                .disabled(isSyncingHealth)
+            }
+        }
+        .cardBackground()
+    }
+
+    private func addQuantity(_ amount: Int) {
+        guard amount != 0 else { return }
+        do {
+            let reached = try HabitService(context: context).addQuantity(amount, for: habit, on: now)
+            if reached {
+                Haptics.success()
+            } else {
+                Haptics.selection()
+            }
+            withAnimation(.snappy(duration: 0.2)) {
+                now = .now
+            }
+            refreshNotifications()
+        } catch {
+            activeAlert = .error(error.localizedDescription)
+            Haptics.warning()
+        }
+    }
+
+    private func syncHealth() async {
+        isSyncingHealth = true
+        defer { isSyncingHealth = false }
+        do {
+            try await HealthService.requestAuthorization(for: [habit.healthMetric])
+        } catch {
+            activeAlert = .error(error.localizedDescription)
+            return
+        }
+        let reached = await HealthSync.syncToday(habits: [habit], context: context)
+        if !reached.isEmpty { Haptics.success() }
+        withAnimation(.snappy(duration: 0.2)) {
+            now = .now
+        }
+    }
+
+    // MARK: - Journal
+
+    @ViewBuilder
+    private var journalPrompt: some View {
+        if todayCount > 0 {
+            let entry = HabitService(context: context).journalCompletion(for: habit, on: now)
+            Button {
+                journalTarget = JournalTarget(day: calendar.startOfDay(for: now))
+            } label: {
+                HStack(spacing: 12) {
+                    Text(entry?.mood?.emoji ?? "📝")
+                        .font(.title2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry == nil ? "Ajouter une note du jour" : "Note du jour")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(
+                            entry.map { $0.trimmedNote.isEmpty ? ($0.mood?.title ?? "") : $0.trimmedNote }
+                                ?? "Humeur et ressenti, pour garder une trace."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .cardBackground(padding: 14)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Jokers
+
+    private var freezableDays: [Date] {
+        freezePolicy.freezableDays(
+            habit: habit.snapshot,
+            frozenDays: habit.freezeDays,
+            now: now
+        )
+    }
+
+    private var recentFrozenDays: [Date] {
+        let today = calendar.startOfDay(for: now)
+        guard let limit = calendar.date(byAdding: .day, value: -30, to: today) else { return [] }
+        return habit.freezeDays.filter { $0 >= limit }.sorted(by: >)
+    }
+
+    @ViewBuilder
+    private var freezeSection: some View {
+        if !habit.isPaused,
+           !habit.frequency.usesPeriodTarget,
+           freezePolicy.perMonth > 0,
+           !freezableDays.isEmpty || !recentFrozenDays.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(
+                    title: "Jokers de série",
+                    detail: "\(freezePolicy.remaining(in: habit.freezeDays, monthContaining: now))/\(freezePolicy.perMonth) ce mois-ci"
+                )
+
+                VStack(alignment: .leading, spacing: 10) {
+                    if !freezableDays.isEmpty {
+                        Text("Un oubli ? Un joker couvre un jour manqué : il ne compte ni comme réussite ni comme échec, et votre série continue.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    ForEach(freezableDays.prefix(5), id: \.self) { day in
+                        HStack {
+                            Label(AppFormatters.relativeDay(day, calendar: calendar, now: now), systemImage: "xmark.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            Button {
+                                freeze(day)
+                            } label: {
+                                Label("Joker", systemImage: "snowflake")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(.cyan)
+                        }
+                    }
+
+                    ForEach(recentFrozenDays, id: \.self) { day in
+                        HStack {
+                            Label(AppFormatters.relativeDay(day, calendar: calendar, now: now), systemImage: "snowflake")
+                                .font(.subheadline)
+                                .foregroundStyle(.cyan)
+                            Spacer(minLength: 8)
+                            Button("Retirer") {
+                                unfreeze(day)
+                            }
+                            .font(.footnote)
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                .cardBackground(padding: 14)
+            }
+        }
+    }
+
+    private func freeze(_ day: Date) {
+        do {
+            let applied = try HabitService(context: context)
+                .freeze(habit, on: day, policy: freezePolicy, now: now)
+            if applied {
+                Haptics.success()
+            } else {
+                Haptics.warning()
+            }
+            withAnimation(.snappy(duration: 0.2)) {
+                now = .now
+            }
+        } catch {
+            activeAlert = .error(error.localizedDescription)
+            Haptics.warning()
+        }
+    }
+
+    private func unfreeze(_ day: Date) {
+        do {
+            try HabitService(context: context).unfreeze(habit, on: day)
+            Haptics.impact(.light)
+            withAnimation(.snappy(duration: 0.2)) {
+                now = .now
+            }
+        } catch {
+            activeAlert = .error(error.localizedDescription)
+            Haptics.warning()
         }
     }
 
@@ -557,6 +866,9 @@ struct HabitDetailView: View {
                     legend(color: tint.opacity(0.45), label: "En cours")
                     legend(color: tint.opacity(0.14), label: "Prévue")
                     legend(color: Color.primary.opacity(0.06), label: "Hors fréquence")
+                    if !habit.freezeDays.isEmpty {
+                        legend(color: Color.cyan.opacity(0.25), label: "Joker")
+                    }
                 }
             }
             .cardBackground()
@@ -570,6 +882,7 @@ struct HabitDetailView: View {
         let partial = count > 0 && !completed
         let due = habit.isDue(on: day, now: now)
         let isToday = calendar.isDateInToday(day)
+        let frozen = habit.freezeDays.contains(calendar.startOfDay(for: day))
 
         return RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(
@@ -577,10 +890,17 @@ struct HabitDetailView: View {
                     ? tint
                     : (partial
                         ? tint.opacity(0.45)
-                        : (due ? tint.opacity(0.14) : Color.primary.opacity(0.06)))
+                        : (frozen
+                            ? Color.cyan.opacity(0.25)
+                            : (due ? tint.opacity(0.14) : Color.primary.opacity(0.06))))
             )
             .frame(height: 28)
             .overlay {
+                if frozen {
+                    Image(systemName: "snowflake")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.cyan)
+                }
                 if isToday {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(tint.opacity(0.8), lineWidth: 1.5)
@@ -640,9 +960,17 @@ struct HabitDetailView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(historyDays.prefix(10).enumerated()), id: \.element.id) { index, entry in
+                        Button {
+                            journalTarget = JournalTarget(day: entry.day)
+                        } label: {
+                        VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(tint)
+                            if let mood = entry.mood {
+                                Text(mood.emoji)
+                            } else {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(tint)
+                            }
                             Text(AppFormatters.relativeDay(entry.day, calendar: calendar, now: now))
                                 .font(.subheadline)
                             Spacer(minLength: 8)
@@ -660,11 +988,31 @@ struct HabitDetailView: View {
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
+                            if entry.quantity > 0 {
+                                Text("\(entry.quantity) \(habit.displayQuantityUnit)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
                             Text(AppFormatters.shortDate(entry.day))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if !entry.note.isEmpty {
+                            Text(entry.note)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.leading, 30)
+                        }
+                        }
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Ouvre la note de cette journée")
 
                         if index < min(historyDays.count, 10) - 1 {
                             Divider()
@@ -837,6 +1185,15 @@ private struct DayHistory: Identifiable {
     let day: Date
     let count: Int
     let durationSeconds: Int
+    let quantity: Int
+    let note: String
+    let mood: JournalMood?
+
+    var id: Date { day }
+}
+
+private struct JournalTarget: Identifiable {
+    let day: Date
 
     var id: Date { day }
 }

@@ -1,6 +1,19 @@
 import Foundation
 import UserNotifications
 
+/// Notification du bilan hebdomadaire, programmée à part des rappels.
+///
+/// Type de premier niveau et non isolé : le délégué de notifications,
+/// `nonisolated`, lit ces constantes sans passer par le MainActor.
+enum WeeklyReportNotification {
+    static let identifier = "habitflow.report.weekly"
+    static let routeKey = "route"
+    static let route = "report"
+    /// Dimanche (calendrier grégorien : 1 = dimanche).
+    static let weekday = 1
+    static let hour = 19
+}
+
 /// Service unique de gestion des rappels locaux.
 ///
 /// Aucune autorisation n'est demandée à l'initialisation : l'interface
@@ -25,6 +38,7 @@ final class NotificationService {
         static let simple = "habitflow.category.simple"
         static let timer = "habitflow.category.timer"
     }
+
 
     /// Enregistre les catégories d'actions proposées sur les notifications.
     /// À appeler au lancement, avant toute programmation.
@@ -292,6 +306,38 @@ final class NotificationService {
         await add(request)
     }
 
+    // MARK: - Bilan hebdomadaire
+
+    /// Programme (ou retire) la notification du bilan, chaque dimanche à 19 h.
+    func scheduleWeeklyReport(enabled: Bool) async {
+        center.removePendingNotificationRequests(withIdentifiers: [WeeklyReportNotification.identifier])
+        guard enabled else { return }
+
+        let status = await authorizationStatus()
+        guard status == .authorized || status == .provisional || status == .ephemeral else {
+            return
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Votre bilan de la semaine"
+        content.body = "Découvrez vos réussites de la semaine et préparez la suivante."
+        content.sound = .default
+        content.threadIdentifier = "habitflow.report"
+        content.userInfo = [WeeklyReportNotification.routeKey: WeeklyReportNotification.route]
+
+        var components = DateComponents()
+        components.weekday = WeeklyReportNotification.weekday
+        components.hour = WeeklyReportNotification.hour
+        components.minute = 0
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+        let request = UNNotificationRequest(
+            identifier: WeeklyReportNotification.identifier,
+            content: content,
+            trigger: trigger
+        )
+        await add(request)
+    }
+
     // MARK: - Suppression
 
     private func removeScheduled(for habitID: UUID) async {
@@ -362,6 +408,13 @@ final class NotificationService {
         if habit.completionMode == .timer {
             let minutes = max(1, habit.effectiveTimerGoalSeconds / 60)
             return "Prenez \(minutes) min pour cette habitude."
+        }
+        if habit.completionMode == .quantity {
+            // Le contenu est figé à la programmation : on rappelle l'objectif
+            // plutôt qu'une progression qui serait déjà dépassée.
+            let unit = habit.displayQuantityUnit
+            let goal = habit.effectiveQuantityGoal
+            return unit.isEmpty ? "Objectif du jour : \(goal)." : "Objectif du jour : \(goal) \(unit)."
         }
         return "Un petit instant pour votre habitude."
     }

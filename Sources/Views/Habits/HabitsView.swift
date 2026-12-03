@@ -36,10 +36,11 @@ struct HabitsView: View {
                         ForEach(activeHabits) { habit in
                             habitLink(habit)
                         }
+                        .onMove(perform: moveActive)
                     } header: {
                         Text("Actives")
                     } footer: {
-                        Text("Balayez une habitude pour la mettre en pause ou la supprimer.")
+                        Text("Balayez une habitude pour la mettre en pause ou la supprimer. Touchez « Modifier » pour changer l'ordre.")
                     }
                 }
 
@@ -65,6 +66,11 @@ struct HabitsView: View {
         .background(Design.background)
         .navigationTitle("Habitudes")
         .toolbar {
+            if activeHabits.count > 1 {
+                ToolbarItem(placement: .topBarLeading) {
+                    EditButton()
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     activeSheet = .create
@@ -171,6 +177,21 @@ struct HabitsView: View {
         }
     }
 
+    /// Réordonne les habitudes actives ; celles en pause gardent leur rang
+    /// relatif, placées après.
+    private func moveActive(from source: IndexSet, to destination: Int) {
+        var reordered = activeHabits
+        reordered.move(fromOffsets: source, toOffset: destination)
+        do {
+            try HabitService(context: context).reorder(reordered + pausedHabits)
+            Haptics.selection()
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+            Haptics.warning()
+        }
+    }
+
     private func delete(_ habit: Habit) {
         do {
             NotificationService.shared.cancel(for: habit.id)
@@ -212,6 +233,16 @@ private struct HabitListRow: View {
                             .font(.caption2)
                         Text(AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds))
                     }
+                    if habit.completionMode == .quantity {
+                        Text("·")
+                        Text("\(habit.dailyQuantityGoal) \(habit.displayQuantityUnit)")
+                            .lineLimit(1)
+                        if habit.healthMetric != .none {
+                            Image(systemName: "heart.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.pink)
+                        }
+                    }
                     if !habit.goal.isEmpty {
                         Text("·")
                         Text(habit.goal).lineLimit(1)
@@ -219,6 +250,20 @@ private struct HabitListRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+                if habit.category != .none || habit.timeOfDay != .anytime {
+                    HStack(spacing: 8) {
+                        if habit.category != .none {
+                            Label(habit.category.title, systemImage: habit.category.symbolName)
+                        }
+                        if habit.timeOfDay != .anytime {
+                            Label(habit.timeOfDay.title, systemImage: habit.timeOfDay.symbolName)
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .labelStyle(.titleAndIcon)
+                }
             }
 
             Spacer(minLength: 6)

@@ -28,6 +28,33 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     let isCompleted: Bool
     /// Complément affiché sous le nom, par exemple « 2/3 cette semaine ».
     let detail: String?
+    /// Mode de validation (`simple`, `timer`, `quantity`). Optionnel pour
+    /// relire les instantanés des versions précédentes.
+    var mode: String? = nil
+    /// Avancement du jour, de 0 à 1.
+    var progress: Double? = nil
+    /// Minuteur en cours.
+    var isRunning: Bool? = nil
+
+    var isQuantity: Bool { mode == "quantity" }
+    var isTimer: Bool { mode == "timer" }
+
+    /// Copie marquée comme validée ou non, utilisée pour l'affichage
+    /// immédiat après un appui sur le widget.
+    func toggled() -> WidgetHabitEntry {
+        WidgetHabitEntry(
+            id: id,
+            name: name,
+            symbolName: symbolName,
+            letterIcon: letterIcon,
+            colorHex: colorHex,
+            isCompleted: isQuantity || isTimer ? isCompleted : !isCompleted,
+            detail: detail,
+            mode: mode,
+            progress: progress,
+            isRunning: isTimer ? !(isRunning ?? false) : isRunning
+        )
+    }
 }
 
 /// Activité agrégée d'une journée dans le widget hebdomadaire.
@@ -156,5 +183,23 @@ enum WidgetSnapshotStore {
     static func save(_ snapshot: WidgetSnapshot) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults.set(data, forKey: HabitFlowShared.snapshotKey)
+    }
+
+    /// Reflète immédiatement un appui dans l'instantané, en attendant que
+    /// l'application recalcule l'état réel.
+    static func markToggled(_ habitID: UUID) {
+        guard let snapshot = load() else { return }
+        let habits = snapshot.habits.map { $0.id == habitID ? $0.toggled() : $0 }
+        let completed = habits.filter(\.isCompleted).count
+        save(
+            WidgetSnapshot(
+                generatedAt: .now,
+                day: snapshot.day,
+                completed: completed,
+                due: snapshot.due,
+                habits: habits,
+                week: snapshot.week
+            )
+        )
     }
 }

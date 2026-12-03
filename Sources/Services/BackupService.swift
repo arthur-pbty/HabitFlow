@@ -130,7 +130,18 @@ enum BackupService {
                     cycleWeeks: record.cycleWeeks,
                     timesPerMonth: record.timesPerMonth,
                     exceptionDays: Set(record.exceptionDays),
-                    vacations: record.vacations
+                    vacations: record.vacations,
+                    category: HabitCategory(storedValue: record.category ?? ""),
+                    timeOfDay: TimeOfDay(storedValue: record.timeOfDay ?? ""),
+                    quantityGoal: record.quantityGoal ?? 8,
+                    quantityUnit: record.quantityUnit ?? "",
+                    quantityStep: record.quantityStep ?? 1,
+                    quantityProgress: (record.quantityProgress ?? []).reduce(into: [:]) { progress, entry in
+                        let day = Calendar.habitFlow.startOfDay(for: entry.day)
+                        progress[day] = max(progress[day] ?? 0, max(0, entry.seconds))
+                    },
+                    healthMetric: HealthMetric(storedValue: record.healthMetric ?? ""),
+                    freezeDays: Set(record.freezeDays ?? [])
                 )
                 context.insert(habit)
 
@@ -148,6 +159,8 @@ enum BackupService {
                     completion.id = completionID
                     completion.createdAt = completionRecord.createdAt
                     completion.durationSeconds = max(0, completionRecord.durationSeconds)
+                    completion.note = completionRecord.note ?? ""
+                    completion.moodRawValue = min(max(completionRecord.mood ?? 0, 0), 5)
                     context.insert(completion)
                     completion.habit = habit
                 }
@@ -167,8 +180,8 @@ enum BackupService {
 
     private static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.3.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
+            ?? "1.4.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
         return "\(version) (\(build))"
     }
 }
@@ -212,13 +225,25 @@ extension HabitFlowBackup.HabitRecord {
                         id: $0.id,
                         day: $0.day,
                         createdAt: $0.createdAt,
-                        durationSeconds: $0.durationSeconds
+                        durationSeconds: $0.durationSeconds,
+                        note: $0.trimmedNote.isEmpty ? nil : $0.trimmedNote,
+                        mood: $0.mood?.rawValue
                     )
                 }
                 .sorted { lhs, rhs in
                     if lhs.day != rhs.day { return lhs.day < rhs.day }
                     return lhs.createdAt < rhs.createdAt
-                }
+                },
+            category: habit.categoryRawValue,
+            timeOfDay: habit.timeOfDayRawValue,
+            quantityGoal: habit.effectiveQuantityGoal,
+            quantityUnit: habit.quantityUnit,
+            quantityStep: habit.effectiveQuantityStep,
+            quantityProgress: habit.quantityProgress
+                .map { HabitFlowBackup.TimerProgressRecord(day: $0.key, seconds: $0.value) }
+                .sorted { $0.day < $1.day },
+            healthMetric: habit.healthMetricRawValue,
+            freezeDays: habit.freezeDays.sorted()
         )
     }
 }

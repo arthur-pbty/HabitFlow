@@ -52,14 +52,17 @@ struct HabitService {
         }
 
         let before = habit.completionCount(on: day, calendar: calendar)
-        if habit.completionMode == .timer {
+        switch habit.completionMode {
+        case .timer:
             addTimerSecondsInternal(
                 habit.effectiveTimerGoalSeconds,
                 for: habit,
                 on: day,
                 now: .now
             )
-        } else {
+        case .quantity:
+            addQuantityInternal(habit.effectiveQuantityGoal, for: habit, on: day)
+        case .simple:
             addSimpleCompletion(for: habit, on: day)
         }
         habit.updatedAt = .now
@@ -72,14 +75,24 @@ struct HabitService {
             guard !habit.isTargetReached(on: date, calendar: calendar) else { return }
             var guardCounter = 0
             while !habit.isTargetReached(on: date, calendar: calendar), guardCounter < 100 {
-                let added = habit.completionMode == .timer
-                    ? addTimerSecondsInternal(
+                let added: Bool
+                switch habit.completionMode {
+                case .timer:
+                    added = addTimerSecondsInternal(
                         habit.effectiveTimerGoalSeconds,
                         for: habit,
                         on: date,
                         now: .now
                     )
-                    : addSimpleCompletion(for: habit, on: date)
+                case .quantity:
+                    added = addQuantityInternal(
+                        habit.effectiveQuantityGoal,
+                        for: habit,
+                        on: date
+                    )
+                case .simple:
+                    added = addSimpleCompletion(for: habit, on: date)
+                }
                 if !added { break }
                 guardCounter += 1
             }
@@ -171,6 +184,119 @@ struct HabitService {
         return habit.clampedDailyTarget * goal
     }
 
+    // MARK: - Quantité
+
+    /// Ajoute (ou retire, si négatif) une quantité au jour donné.
+    ///
+    /// - Returns: `true` si une nouvelle validation a été atteinte.
+    @discardableResult
+    func addQuantity(_ amount: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+        guard habit.completionMode == .quantity else { return false }
+        let day = calendar.startOfDay(for: date)
+        guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
+        let before = habit.completionCount(on: day, calendar: calendar)
+        addQuantityInternal(amount, for: habit, on: day)
+        habit.updatedAt = .now
+        try context.save()
+        return habit.completionCount(on: day, calendar: calendar) > before
+    }
+
+    /// Fixe la quantité du jour, par exemple depuis l'app Santé. La valeur ne
+    /// fait que monter : une saisie manuelle plus élevée est conservée.
+    @discardableResult
+    func syncQuantity(_ amount: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+        guard habit.completionMode == .quantity else { return false }
+        let day = calendar.startOfDay(for: date)
+        let current = habit.quantity(on: day, calendar: calendar)
+        guard amount > current else { return false }
+        return try addQuantity(amount - current, for: habit, on: day)
+    }
+
+    /// Quantité maximale cumulable pour une journée.
+    func maximumQuantity(for habit: Habit, on date: Date) -> Int {
+        let goal = habit.effectiveQuantityGoal
+        if habit.frequency.usesPeriodTarget {
+            let periodCount = habit.periodCompletionCount(containing: date, calendar: calendar)
+            let todayCount = habit.completionCount(on: date, calendar: calendar)
+            let otherDays = max(0, periodCount - todayCount)
+            let remaining = max(0, habit.effectivePeriodTarget - otherDays)
+            // On laisse dépasser l'objectif du jour d'une tranche pour que la
+            // saisie ne paraisse pas bloquée, sans créer de validation en trop.
+            return max(remaining * goal, habit.quantity(on: date, calendar: calendar))
+        }
+        return max(
+            habit.clampedDailyTarget * goal,
+            habit.quantity(on: date, calendar: calendar)
+        )
+    }
+
+    // MARK: - Journal
+
+    /// Enregistre la note et l'humeur du jour sur la dernière validation.
+    func updateJournal(
+        for habit: Habit,
+        on date: Date,
+        note: String,
+        mood: JournalMood?
+    ) throws {
+        guard let completion = journalCompletion(for: habit, on: date)
+            ?? latestCompletion(for: habit, on: date)
+        else { return }
+        completion.note = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_000))
+        completion.mood = mood
+        habit.updatedAt = .now
+        try context.save()
+    }
+
+    /// Dernière validation d'une journée, porteuse de l'entrée de journal.
+    func latestCompletion(for habit: Habit, on date: Date) -> HabitCompletion? {
+        completions(for: habit, on: date).max { $0.createdAt < $1.createdAt }
+    }
+
+    /// Entrée de journal d'une journée : la plus récente validation annotée.
+    func journalCompletion(for habit: Habit, on date: Date) -> HabitCompletion? {
+        completions(for: habit, on: date)
+            .filter(\.hasJournalEntry)
+            .max { $0.createdAt < $1.createdAt }
+    }
+
+    // MARK: - Jokers
+
+    /// Pose un joker sur un jour manqué, si la règle le permet.
+    @discardableResult
+    func freeze(_ habit: Habit, on date: Date, policy: StreakFreezePolicy, now: Date = .now) throws -> Bool {
+        let day = calendar.startOfDay(for: date)
+        guard policy.canFreeze(day, habit: habit.snapshot, frozenDays: habit.freezeDays, now: now) else {
+            return false
+        }
+        var days = habit.freezeDays
+        days.insert(day)
+        habit.freezeDays = days
+        habit.updatedAt = .now
+        try context.save()
+        return true
+    }
+
+    /// Retire un joker et rend le jour à nouveau « manqué ».
+    func unfreeze(_ habit: Habit, on date: Date) throws {
+        let day = calendar.startOfDay(for: date)
+        var days = habit.freezeDays
+        guard days.remove(day) != nil else { return }
+        habit.freezeDays = days
+        habit.updatedAt = .now
+        try context.save()
+    }
+
+    // MARK: - Ordre
+
+    /// Réordonne des habitudes selon l'ordre donné.
+    func reorder(_ habits: [Habit]) throws {
+        for (index, habit) in habits.enumerated() where habit.sortOrder != index {
+            habit.sortOrder = index
+        }
+        try context.save()
+    }
+
     // MARK: - Helpers de validation
 
     @discardableResult
@@ -202,6 +328,57 @@ struct HabitService {
         habit.setTimerProgress(updated, on: day, calendar: calendar)
         syncTimerCompletions(for: habit, on: day)
         return true
+    }
+
+    @discardableResult
+    private func addQuantityInternal(_ amount: Int, for habit: Habit, on date: Date) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        let current = habit.quantity(on: day, calendar: calendar)
+        let maximum = max(
+            maximumQuantity(for: habit, on: day),
+            current + max(0, amount)
+        )
+        let updated = min(max(0, current + amount), maximum)
+        guard updated != current else { return false }
+        habit.setQuantity(updated, on: day, calendar: calendar)
+        syncQuantityCompletions(for: habit, on: day)
+        return true
+    }
+
+    private func syncQuantityCompletions(for habit: Habit, on date: Date) {
+        let day = calendar.startOfDay(for: date)
+        let existing = completions(for: habit, on: day).sorted { $0.createdAt < $1.createdAt }
+
+        let maximumCount: Int
+        if habit.frequency.usesPeriodTarget {
+            let periodCount = habit.periodCompletionCount(containing: day, calendar: calendar)
+            let otherDays = max(0, periodCount - existing.count)
+            maximumCount = max(0, habit.effectivePeriodTarget - otherDays)
+        } else {
+            maximumCount = habit.clampedDailyTarget
+        }
+
+        let desired = QuantityMath.completions(
+            for: habit.quantity(on: day, calendar: calendar),
+            goal: habit.effectiveQuantityGoal,
+            maximum: maximumCount
+        )
+
+        if desired > existing.count {
+            for _ in existing.count..<desired {
+                let completion = HabitCompletion(day: day, calendar: calendar)
+                context.insert(completion)
+                completion.habit = habit
+            }
+        } else if desired < existing.count {
+            // On retire d'abord les validations sans note pour préserver le journal.
+            let removable = existing.reversed().sorted { lhs, rhs in
+                !lhs.hasJournalEntry && rhs.hasJournalEntry
+            }
+            for completion in removable.prefix(existing.count - desired) {
+                context.delete(completion)
+            }
+        }
     }
 
     private func syncTimerCompletions(for habit: Habit, on date: Date) {
@@ -256,6 +433,9 @@ struct HabitService {
                 habit.timerRunningSince = nil
             }
         }
+        if habit.completionMode == .quantity {
+            habit.setQuantity(0, on: day, calendar: calendar)
+        }
     }
 
     /// Retire la dernière validation de la période et ajuste le minuteur.
@@ -283,6 +463,15 @@ struct HabitService {
                calendar.isDate(running, inSameDayAs: completionDay) {
                 habit.timerRunningSince = nil
             }
+        }
+        if habit.completionMode == .quantity {
+            let completionDay = calendar.startOfDay(for: last.day)
+            let current = habit.quantity(on: completionDay, calendar: calendar)
+            habit.setQuantity(
+                max(0, current - habit.effectiveQuantityGoal),
+                on: completionDay,
+                calendar: calendar
+            )
         }
         context.delete(last)
     }

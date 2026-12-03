@@ -19,8 +19,8 @@ struct SettingsView: View {
     @State private var showingRestoreConfirmation = false
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
         return "\(version) (\(build))"
     }
 
@@ -28,6 +28,7 @@ struct SettingsView: View {
         Form {
             appearanceSection
             notificationsSection
+            motivationSection
             dataSection
             aboutSection
         }
@@ -259,6 +260,92 @@ struct SettingsView: View {
         UIApplication.shared.open(url)
     }
 
+    // MARK: - Motivation
+
+    private var motivationSection: some View {
+        Section {
+            Stepper(value: freezesBinding, in: 0...StreakFreezePolicy.maxPerMonth) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Jokers de série", systemImage: "snowflake")
+                    Text(
+                        preferences.freezesPerMonth == 0
+                            ? "Désactivés"
+                            : "\(preferences.freezesPerMonth) par mois et par habitude"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            Toggle(isOn: weeklyReportBinding) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Bilan hebdomadaire", systemImage: "doc.text.magnifyingglass")
+                    Text("Chaque dimanche à 19 h")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Button {
+                AppRouter.shared.showWeeklyReport()
+            } label: {
+                Label("Voir le bilan de la semaine", systemImage: "chart.bar.doc.horizontal")
+            }
+
+            NavigationLink {
+                AchievementsView()
+            } label: {
+                Label("Badges", systemImage: "rosette")
+            }
+        } header: {
+            Text("Motivation")
+        } footer: {
+            Text("Un joker couvre un jour manqué d'une habitude quotidienne ou à jours précis, depuis sa fiche. Le jour ne compte alors ni comme réussite ni comme échec.")
+        }
+    }
+
+    private var freezesBinding: Binding<Int> {
+        Binding {
+            preferences.freezesPerMonth
+        } set: { newValue in
+            preferences.freezesPerMonth = min(max(newValue, 0), StreakFreezePolicy.maxPerMonth)
+            Haptics.selection()
+        }
+    }
+
+    private var weeklyReportBinding: Binding<Bool> {
+        Binding {
+            preferences.weeklyReportEnabled
+        } set: { enabled in
+            Task { await setWeeklyReport(enabled) }
+        }
+    }
+
+    @MainActor
+    private func setWeeklyReport(_ enabled: Bool) async {
+        guard enabled else {
+            preferences.weeklyReportEnabled = false
+            await NotificationService.shared.scheduleWeeklyReport(enabled: false)
+            Haptics.selection()
+            return
+        }
+
+        var status = await NotificationService.shared.authorizationStatus()
+        if status == .notDetermined {
+            _ = await NotificationService.shared.requestAuthorization()
+            preferences.notificationsExplained = true
+            status = await NotificationService.shared.authorizationStatus()
+            notificationStatus = status
+        }
+        guard status == .authorized || status == .provisional || status == .ephemeral else {
+            activeAlert = .notificationsDenied
+            return
+        }
+        preferences.weeklyReportEnabled = true
+        await NotificationService.shared.scheduleWeeklyReport(enabled: true)
+        Haptics.success()
+    }
+
     // MARK: - Données
 
     private var dataSection: some View {
@@ -370,6 +457,8 @@ struct SettingsView: View {
             do {
                 try HabitService(context: context).deleteAllHabits()
                 preferences.resetToDefaults()
+                await NotificationService.shared.scheduleWeeklyReport(enabled: false)
+                AchievementCenter.shared.reset()
                 Haptics.success()
                 activeAlert = .deleteAllDone
             } catch {

@@ -30,6 +30,9 @@ final class AppRouter {
     /// Habitude dont le minuteur immersif doit être présenté.
     var pendingTimerHabit: Habit?
 
+    /// Présente le bilan hebdomadaire.
+    var isShowingWeeklyReport = false
+
     private init() {}
 
     /// Ouvre l'URL `habitflow://today`, `habitflow://habit/<uuid>` ou
@@ -40,6 +43,8 @@ final class AppRouter {
         switch url.host {
         case "today":
             showToday()
+        case "report":
+            showWeeklyReport()
         case "habit":
             guard let raw = identifier, let id = UUID(uuidString: raw) else { return }
             openHabit(id: id)
@@ -54,6 +59,12 @@ final class AppRouter {
     /// Affiche l'onglet du jour, utilisé par le widget et les App Intents.
     func showToday() {
         selectedTab = .today
+    }
+
+    /// Ouvre le bilan de la semaine.
+    func showWeeklyReport() {
+        pendingHabit = nil
+        isShowingWeeklyReport = true
     }
 
     /// Affiche l'onglet des habitudes.
