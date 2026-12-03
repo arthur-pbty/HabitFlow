@@ -7,6 +7,8 @@ struct HabitEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(PreferencesStore.self) private var preferences
 
+    @Query(sort: [SortDescriptor(\Habit.sortOrder), SortDescriptor(\Habit.createdAt)])
+    private var allHabits: [Habit]
     @State private var model: HabitEditorViewModel
     @State private var showingSymbolPicker = false
     @State private var showingTemplates = false
@@ -28,7 +30,9 @@ struct HabitEditorView: View {
                 }
                 identitySection
                 typeSection
-                frequencySection
+                if model.completionMode != .quit {
+                    frequencySection
+                }
                 reminderSection
                 moreSection
 
@@ -170,11 +174,10 @@ struct HabitEditorView: View {
                     Text(mode.title).tag(mode)
                 }
             }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
+            .pickerStyle(.menu)
 
             switch model.completionMode {
-            case .simple:
+            case .simple, .quit:
                 EmptyView()
             case .timer:
                 Stepper(
@@ -332,6 +335,9 @@ struct HabitEditorView: View {
             step: 15
         )
 
+        Toggle("Échauffement avant", isOn: $model.workoutWarmup)
+        Toggle("Étirements après", isOn: $model.workoutCooldown)
+
         Toggle("Augmenter peu à peu", isOn: $model.workoutAutoProgress)
         if model.workoutAutoProgress {
             Text("Toutes les \(WorkoutPlan.sessionsBeforeIncrease) séances terminées, l'app propose +10 % de répétitions et quelques secondes de plus.")
@@ -464,6 +470,14 @@ struct HabitEditorView: View {
                             }
                         }
                 }
+
+                Picker("Ensuite", selection: $model.nextHabitID) {
+                    Text("Rien").tag(UUID?.none)
+                    ForEach(allHabits.filter { $0.id != model.originalHabit?.id && !$0.isPaused }) { other in
+                        Text(other.name).tag(UUID?.some(other.id))
+                    }
+                }
+                .pickerStyle(.menu)
 
                 NavigationLink {
                     DeadlineGoalEditorView(model: model)

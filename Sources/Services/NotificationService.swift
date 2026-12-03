@@ -322,7 +322,7 @@ final class NotificationService {
         case .timer: content.categoryIdentifier = Category.timer
         case .quantity: content.categoryIdentifier = Category.quantity
         case .workout: content.categoryIdentifier = Category.workout
-        case .simple: content.categoryIdentifier = Category.simple
+        case .simple, .quit: content.categoryIdentifier = Category.simple
         }
         content.userInfo = ["habitID": habit.id.uuidString]
         return content

@@ -23,6 +23,9 @@ struct WorkoutSessionView: View {
     @State private var countdownEnd: Date?
     @State private var pausedRemaining: Int?
     @State private var isResting = false
+    /// Chrono montant d'un exercice « au maximum » en durée.
+    @State private var stopwatchStart: Date?
+    @State private var stopwatchAccumulated = 0
     @State private var increaseHandled = false
     @State private var errorMessage: String?
 
@@ -63,6 +66,23 @@ struct WorkoutSessionView: View {
         .onAppear(perform: load)
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            WorkoutActivityManager.end(habitID: habit.id)
+        }
+        .onChange(of: habit.workoutProgressData) { _, _ in
+            // Une étape validée depuis l'écran verrouillé ou le widget.
+            let stored = habit.isCompleted(on: day) ? steps.count : habit.workoutDone(on: day)
+            if stored != done {
+                withAnimation(.snappy(duration: 0.3)) {
+                    done = stored
+                    isResting = false
+                }
+                resetStepState()
+            }
+        }
+        .onChange(of: done) { _, _ in updateActivity() }
+        .onChange(of: isResting) { _, _ in updateActivity() }
+        .onChange(of: countdownEnd) { _, _ in
+            if isResting { updateActivity() }
         }
         .task(id: countdownEnd) {
             await waitForCountdown()
@@ -126,6 +146,14 @@ struct WorkoutSessionView: View {
 
     private func stepView(_ step: WorkoutStep) -> some View {
         VStack(spacing: 12) {
+            if let phase = phaseLabel(step.exercise) {
+                Text(phase)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            }
             if let setLabel = step.setLabel {
                 Text(setLabel)
                     .font(.subheadline.weight(.bold))
@@ -143,7 +171,9 @@ struct WorkoutSessionView: View {
                 .minimumScaleFactor(0.6)
 
             if step.exercise.kind == .reps {
-                repsCounter(target: step.exercise.clampedReps)
+                repsCounter(target: step.exercise.clampedReps, isMax: step.exercise.isMaxEffort, record: record(for: step.exercise))
+            } else if step.exercise.isMaxEffort {
+                stopwatch(record: record(for: step.exercise))
             } else {
                 countdownRing(total: step.exercise.clampedSeconds, label: "à tenir")
             }
@@ -162,13 +192,13 @@ struct WorkoutSessionView: View {
 
     /// Nombre de répétitions, en grand et explicitement nommé, ajustable si
     /// l'on a fait plus ou moins que prévu.
-    private func repsCounter(target: Int) -> some View {
+    private func repsCounter(target: Int, isMax: Bool, record: Int) -> some View {
         VStack(spacing: 6) {
             HStack(spacing: 18) {
                 roundButton(symbol: "minus", label: "Une répétition de moins") {
-                    actualReps = max(1, actualReps - 1)
+                    actualReps = max(isMax ? 0 : 1, actualReps - 1)
                 }
-                .disabled(actualReps <= 1)
+                .disabled(actualReps <= (isMax ? 0 : 1))
 
                 Text("\(actualReps)")
                     .font(.system(size: 96, weight: .bold, design: .rounded))
@@ -185,10 +215,67 @@ struct WorkoutSessionView: View {
                 }
             }
 
-            Text(actualReps == target ? "répétitions" : "répétitions (prévu : \(target))")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(.secondary)
+            if isMax {
+                HStack(spacing: 10) {
+                    quickAdjust(-5)
+                    Text(record > 0 ? "répétitions au max · record : \(record)" : "répétitions au max")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    quickAdjust(5)
+                }
+            } else {
+                Text(actualReps == target ? "répétitions" : "répétitions (prévu : \(target))")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func quickAdjust(_ delta: Int) -> some View {
+        Button {
+            actualReps = min(WorkoutExercise.maxReps, max(0, actualReps + delta))
+            Haptics.selection()
+        } label: {
+            Text(delta > 0 ? "+\(delta)" : "\(delta)")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 48, height: 34)
+                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Chrono montant pour tenir le plus longtemps possible.
+    private func stopwatch(record: Int) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
+            let elapsed = stopwatchElapsed(now: timeline.date)
+            VStack(spacing: 4) {
+                Text(AppFormatters.clockDuration(seconds: elapsed))
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.primary)
+                Text(record > 0 ? "au max · record : \(WorkoutExercise.durationLabel(record))" : "tenez le plus longtemps possible")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(record > 0 && elapsed > record ? tint : .secondary)
+            }
+            .frame(height: 200)
+        }
+    }
+
+    private func stopwatchElapsed(now: Date) -> Int {
+        stopwatchAccumulated + (stopwatchStart.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0)
+    }
+
+    private func record(for exercise: WorkoutExercise) -> Int {
+        WorkoutHistory.best(habit.workoutLog, exerciseID: exercise.id)
+    }
+
+    private func phaseLabel(_ exercise: WorkoutExercise) -> String? {
+        if WorkoutPlan.warmup.contains(where: { $0.id == exercise.id }) { return "Échauffement" }
+        if WorkoutPlan.cooldown.contains(where: { $0.id == exercise.id }) { return "Étirements" }
+        return nil
     }
 
     private func roundButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -340,7 +427,18 @@ struct WorkoutSessionView: View {
             }
         } else if let step = currentStep {
             VStack(spacing: 10) {
-                if step.exercise.kind == .duration {
+                if step.exercise.kind == .duration, step.exercise.isMaxEffort {
+                    if stopwatchStart == nil && stopwatchAccumulated == 0 {
+                        primaryButton(title: "Démarrer", symbol: "play.fill") {
+                            stopwatchStart = .now
+                            Haptics.impact(.medium)
+                        }
+                    } else {
+                        primaryButton(title: "Stop : \(AppFormatters.clockDuration(seconds: stopwatchElapsed(now: .now)))", symbol: "stop.fill") {
+                            completeStep()
+                        }
+                    }
+                } else if step.exercise.kind == .duration {
                     primaryButton(
                         title: countdownEnd != nil ? "Pause" : (pausedRemaining != nil ? "Reprendre" : "Démarrer"),
                         symbol: countdownEnd != nil ? "pause.fill" : "play.fill"
@@ -406,9 +504,27 @@ struct WorkoutSessionView: View {
         done = habit.isCompleted(on: day) ? steps.count : habit.workoutDone(on: day)
         resetStepState()
         UIApplication.shared.isIdleTimerDisabled = true
+        updateActivity()
+    }
+
+    /// Écran verrouillé et Dynamic Island : exercice en cours, repos.
+    private func updateActivity() {
+        guard !steps.isEmpty else { return }
+        if isFinished {
+            WorkoutActivityManager.end(habitID: habit.id)
+        } else {
+            WorkoutActivityManager.show(
+                for: habit,
+                day: day,
+                restEndsAt: isResting ? countdownEnd : nil
+            )
+        }
     }
 
     private func amountText(_ exercise: WorkoutExercise) -> String {
+        if exercise.isMaxEffort {
+            return exercise.clampedSets > 1 ? "\(exercise.clampedSets) × max" : "max"
+        }
         let amount = exercise.kind == .reps
             ? "\(exercise.clampedReps) rép."
             : WorkoutExercise.durationLabel(exercise.clampedSeconds)
@@ -418,8 +534,12 @@ struct WorkoutSessionView: View {
     private func resetStepState() {
         countdownEnd = nil
         pausedRemaining = nil
+        stopwatchStart = nil
+        stopwatchAccumulated = 0
         if let currentStep {
-            actualReps = currentStep.exercise.clampedReps
+            actualReps = currentStep.exercise.isMaxEffort
+                ? record(for: currentStep.exercise)
+                : currentStep.exercise.clampedReps
         }
     }
 
@@ -463,6 +583,8 @@ struct WorkoutSessionView: View {
         switch step.exercise.kind {
         case .reps:
             return actualReps
+        case .duration where step.exercise.isMaxEffort:
+            return stopwatchElapsed(now: .now)
         case .duration:
             let total = step.exercise.clampedSeconds
             let remaining = remainingSeconds(total: total, now: .now)

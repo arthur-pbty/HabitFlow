@@ -12,6 +12,10 @@ enum HabitFlowShared {
     static let widgetKind = "HabitFlowTodayWidget"
     /// Identifiant du widget « Semaine ».
     static let weekWidgetKind = "HabitFlowWeekWidget"
+    /// Identifiant du widget « Série ».
+    static let streakWidgetKind = "HabitFlowStreakWidget"
+    /// Identifiant du widget « Séance ».
+    static let workoutWidgetKind = "HabitFlowWorkoutWidget"
     /// Clé de l'instantané JSON dans le stockage partagé.
     static let snapshotKey = "habitflow.widget.snapshot.v1"
     /// Schéma d'URL pour ouvrir une habitude depuis le widget ou une notification.
@@ -58,6 +62,30 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Une ligne d'exercice du widget « Séance ».
+struct WidgetWorkoutItem: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let name: String
+    let amount: String
+    let isDone: Bool
+    let isNext: Bool
+}
+
+/// Séance du jour affichée par le widget « Séance ».
+struct WidgetWorkout: Codable, Hashable, Sendable {
+    let habitID: UUID
+    let name: String
+    let symbolName: String
+    let colorHex: String
+    let routineName: String?
+    let done: Int
+    let total: Int
+    let items: [WidgetWorkoutItem]
+
+    var isFinished: Bool { total > 0 && done >= total }
+    var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
+}
+
 /// Activité agrégée d'une journée dans le widget hebdomadaire.
 struct WidgetDayEntry: Codable, Identifiable, Hashable, Sendable {
     let date: Date
@@ -97,6 +125,11 @@ struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// Données de la semaine. Optionnel pour rester compatible avec les
     /// instantanés écrits par les versions précédentes.
     var week: WidgetWeekSummary? = nil
+    /// Série en cours et record, tous objectifs confondus.
+    var streak: Int? = nil
+    var bestStreak: Int? = nil
+    /// Séance du jour pour le widget « Séance ».
+    var workout: WidgetWorkout? = nil
 
     var fraction: Double {
         guard due > 0 else { return 0 }
@@ -199,7 +232,10 @@ enum WidgetSnapshotStore {
                 completed: completed,
                 due: snapshot.due,
                 habits: habits,
-                week: snapshot.week
+                week: snapshot.week,
+                streak: snapshot.streak,
+                bestStreak: snapshot.bestStreak,
+                workout: snapshot.workout
             )
         )
     }

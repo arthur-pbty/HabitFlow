@@ -76,6 +76,18 @@ enum HabitTemplateLibrary {
             ]
         ),
         HabitTemplate(
+            id: "nosmoke", name: "Arrêter de fumer", details: "Chaque jour sans cigarette compte tout seul.",
+            goal: "", symbolName: "nosign", colorHex: "#5B7CD6",
+            category: .health, timeOfDay: .anytime, frequency: .daily,
+            completionMode: .quit
+        ),
+        HabitTemplate(
+            id: "nosugar", name: "Moins de sucre", details: "Pas de sucreries ni de sodas.",
+            goal: "", symbolName: "birthday.cake", colorHex: "#E0508A",
+            category: .health, timeOfDay: .anytime, frequency: .daily,
+            completionMode: .quit
+        ),
+        HabitTemplate(
             id: "exercise", name: "Bouger 30 minutes", details: "Minutes d'exercice suivies par l'iPhone ou l'Apple Watch.",
             goal: "30 min", symbolName: "figure.run", colorHex: "#E08D3C",
             category: .sport, timeOfDay: .anytime, frequency: .daily,

@@ -13,7 +13,8 @@ struct HabitFlowApp: App {
                 .environment(preferences)
                 .environment(\.locale, Locale(identifier: "fr_FR"))
                 .preferredColorScheme(preferences.theme.colorScheme)
-                .tint(.accentColor)
+                .tint(preferences.accent.color)
+                .accentColor(preferences.accent.color)
         }
         .modelContainer(container)
     }

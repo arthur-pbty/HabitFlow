@@ -104,3 +104,98 @@ final class LiveActivityManager {
         }
     }
 }
+
+/// Live Activity de la séance guidée.
+@MainActor
+enum WorkoutActivityManager {
+    /// Crée ou met à jour l'activité de la séance.
+    static func show(for habit: Habit, day: Date = .now, restEndsAt: Date? = nil) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled,
+              let state = state(for: habit, day: day, restEndsAt: restEndsAt)
+        else {
+            end(habitID: habit.id)
+            return
+        }
+        let content = ActivityContent(state: state, staleDate: nil)
+        let habitID = habit.id
+        if Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.attributes.habitID == habitID }) {
+            update(content: content, habitID: habitID)
+            return
+        }
+        let attributes = WorkoutActivityAttributes(
+            habitID: habit.id,
+            habitName: habit.name,
+            symbolName: habit.symbolName,
+            colorHex: habit.colorHex
+        )
+        _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
+    }
+
+    /// Met à jour l'activité si elle existe (étape validée hors de l'app).
+    static func refresh(for habit: Habit) {
+        let habitID = habit.id
+        guard Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.attributes.habitID == habitID }) else {
+            return
+        }
+        if habit.isCompleted(on: .now) {
+            end(habitID: habitID)
+        } else {
+            show(for: habit)
+        }
+    }
+
+    static func state(for habit: Habit, day: Date, restEndsAt: Date?) -> WorkoutActivityAttributes.ContentState? {
+        guard !habit.isCompleted(on: day) else { return nil }
+        let steps = habit.workoutSteps(on: day)
+        let done = habit.workoutDone(on: day)
+        guard done < steps.count else { return nil }
+        let step = steps[done]
+        let exercise = step.exercise
+        let amount: String
+        if exercise.isMaxEffort {
+            amount = "max"
+        } else if exercise.kind == .reps {
+            amount = "\(exercise.clampedReps) rép."
+        } else {
+            amount = WorkoutExercise.durationLabel(exercise.clampedSeconds)
+        }
+        let detail: String
+        if WorkoutPlan.warmup.contains(where: { $0.id == exercise.id }) {
+            detail = "Échauffement"
+        } else if WorkoutPlan.cooldown.contains(where: { $0.id == exercise.id }) {
+            detail = "Étirements"
+        } else {
+            detail = step.setLabel ?? ""
+        }
+        return WorkoutActivityAttributes.ContentState(
+            exerciseName: exercise.displayName,
+            amount: amount,
+            detail: detail,
+            stepIndex: done,
+            stepCount: steps.count,
+            restEndsAt: restEndsAt.flatMap { $0 > .now ? $0 : nil },
+            nextName: done + 1 < steps.count ? steps[done + 1].exercise.displayName : nil
+        )
+    }
+
+    nonisolated static func end(habitID: UUID) {
+        Task.detached {
+            for activity in Activity<WorkoutActivityAttributes>.activities
+            where activity.attributes.habitID == habitID {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    private nonisolated static func update(
+        content: ActivityContent<WorkoutActivityAttributes.ContentState>,
+        habitID: UUID
+    ) {
+        Task.detached {
+            for activity in Activity<WorkoutActivityAttributes>.activities
+            where activity.attributes.habitID == habitID {
+                await activity.update(content)
+            }
+        }
+    }
+}

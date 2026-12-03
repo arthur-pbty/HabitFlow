@@ -64,6 +64,9 @@ struct HabitService {
             addQuantityInternal(habit.effectiveQuantityGoal, for: habit, on: day)
         case .simple:
             addSimpleCompletion(for: habit, on: day)
+        case .quit:
+            clearRelapses(for: habit, on: day)
+            addSimpleCompletion(for: habit, on: day)
         case .workout:
             if addSimpleCompletion(for: habit, on: day) {
                 habit.setWorkoutDone(habit.workoutStepCount(on: day, calendar: calendar), on: day, calendar: calendar)
@@ -95,6 +98,9 @@ struct HabitService {
                         on: date
                     )
                 case .simple:
+                    added = addSimpleCompletion(for: habit, on: date)
+                case .quit:
+                    clearRelapses(for: habit, on: date)
                     added = addSimpleCompletion(for: habit, on: date)
                 case .workout:
                     added = addSimpleCompletion(for: habit, on: date)
@@ -342,7 +348,7 @@ struct HabitService {
                     ? step.exercise.clampedReps
                     : step.exercise.clampedSeconds
                 let done = index == clamped - 1 ? (value ?? target) : target
-                guard done > 0 else { continue }
+                guard done > 0, !WorkoutPlan.routineExtrasIDs.contains(step.exercise.id) else { continue }
                 log.append(WorkoutLogEntry(
                     day: day,
                     exerciseID: step.exercise.id,
@@ -399,6 +405,90 @@ struct HabitService {
         let kept = log.filter { !(calendar.isDate($0.day, inSameDayAs: day) && $0.step >= step) }
         if kept.count != log.count {
             habit.workoutLog = kept
+        }
+    }
+
+    // MARK: - Vacances pour toutes les habitudes
+
+    /// Met toutes les habitudes actives en vacances jusqu'au retour inclus.
+    /// Les séries ne sont pas cassées pendant cette période.
+    func startVacation(for habits: [Habit], until returnDate: Date, now: Date = .now) throws {
+        let today = calendar.startOfDay(for: now)
+        let end = max(today, calendar.startOfDay(for: returnDate))
+        for habit in habits where !habit.isPaused {
+            var vacations = habit.vacations.filter { !$0.contains(today, calendar: calendar) }
+            vacations.append(HabitVacation(start: today, end: end, calendar: calendar))
+            habit.vacations = vacations
+            habit.updatedAt = .now
+        }
+        try context.save()
+    }
+
+    /// Termine les vacances en cours : aujourd'hui redevient un jour normal.
+    func endVacation(for habits: [Habit], now: Date = .now) throws {
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        for habit in habits {
+            let vacations = habit.vacations
+            guard vacations.contains(where: { $0.contains(today, calendar: calendar) }) else { continue }
+            habit.vacations = vacations.compactMap { vacation in
+                guard vacation.contains(today, calendar: calendar) else { return vacation }
+                guard vacation.start < today else { return nil }
+                return HabitVacation(id: vacation.id, start: vacation.start, end: yesterday, calendar: calendar)
+            }
+            habit.updatedAt = .now
+        }
+        try context.save()
+    }
+
+    // MARK: - À arrêter
+
+    /// « J'ai craqué » : la journée n'est plus validée et le compteur
+    /// repart de zéro. Le record est conservé.
+    func recordRelapse(for habit: Habit, now: Date = .now) throws {
+        guard habit.completionMode == .quit else { return }
+        let day = calendar.startOfDay(for: now)
+        for completion in completions(for: habit, on: day) {
+            context.delete(completion)
+        }
+        habit.quitRelapses = habit.quitRelapses + [now]
+        habit.updatedAt = .now
+        try context.save()
+    }
+
+    /// Valide automatiquement chaque journée sans rechute des habitudes
+    /// « à arrêter », jusqu'à aujourd'hui inclus.
+    func syncQuitHabits(_ habits: [Habit], now: Date = .now) throws {
+        let engine = SchedulingEngine(calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        var changed = false
+        for habit in habits where habit.completionMode == .quit && !habit.isPaused {
+            let snapshot = habit.snapshot
+            let relapseDays = Set(habit.quitRelapses.map { calendar.startOfDay(for: $0) })
+            let created = calendar.startOfDay(for: habit.createdAt)
+            let earliest = calendar.date(byAdding: .day, value: -400, to: today) ?? created
+            var day = max(created, earliest)
+            while day <= today {
+                if !relapseDays.contains(day),
+                   !snapshot.completions.contains(day),
+                   engine.isDue(snapshot, on: day, now: now),
+                   addSimpleCompletion(for: habit, on: day) {
+                    changed = true
+                }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                day = next
+            }
+        }
+        if changed {
+            try context.save()
+        }
+    }
+
+    private func clearRelapses(for habit: Habit, on date: Date) {
+        let relapses = habit.quitRelapses
+        let kept = relapses.filter { !calendar.isDate($0, inSameDayAs: date) }
+        if kept.count != relapses.count {
+            habit.quitRelapses = kept
         }
     }
 
@@ -540,6 +630,12 @@ struct HabitService {
         }
         if habit.completionMode == .quantity {
             habit.setQuantity(0, on: day, calendar: calendar)
+        }
+        if habit.completionMode == .quit, !habit.hasRelapse(on: day, calendar: calendar) {
+            let instant = calendar.isDateInToday(day)
+                ? Date.now
+                : calendar.date(byAdding: .hour, value: 12, to: day) ?? day
+            habit.quitRelapses = habit.quitRelapses + [instant]
         }
         if habit.completionMode == .workout {
             habit.setWorkoutDone(0, on: day, calendar: calendar)

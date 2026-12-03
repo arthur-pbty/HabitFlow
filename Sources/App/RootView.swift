@@ -49,9 +49,10 @@ struct RootView: View {
             .tag(AppTab.statistics)
 
         }
-        .tint(.accentColor)
+        .tint(preferences.accent.color)
         .task {
             WidgetActionPerformer.drainPending()
+            syncQuitHabits()
             syncSharedState()
             AutoBackupService.runIfDue(context: context, preferences: preferences)
             await reconcileNotifications()
@@ -62,6 +63,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             WidgetActionPerformer.drainPending()
+            syncQuitHabits()
             syncSharedState()
             AutoBackupService.runIfDue(context: context, preferences: preferences)
             Task { await reconcileNotifications() }
@@ -92,6 +94,13 @@ struct RootView: View {
 
     /// Aligne l'instantané du widget et les Live Activities sur les données.
     @MainActor
+    /// Valide les journées sans rechute des habitudes « à arrêter ».
+    private func syncQuitHabits() {
+        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
+        guard habits.contains(where: { $0.completionMode == .quit }) else { return }
+        try? HabitService(context: context).syncQuitHabits(habits)
+    }
+
     private func syncSharedState() {
         WidgetUpdater.refresh(habits: habits)
         LiveActivityManager.shared.syncAll(habits: habits)

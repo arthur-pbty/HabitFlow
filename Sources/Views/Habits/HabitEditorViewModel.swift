@@ -39,6 +39,9 @@ final class HabitEditorViewModel {
     var workoutAutoProgress: Bool
     var reminderAdaptive: Bool
     var deadlineGoal: DeadlineGoal?
+    var workoutWarmup: Bool
+    var workoutCooldown: Bool
+    var nextHabitID: UUID?
 
     /// Exercices du programme en cours d'édition.
     var workoutExercises: [WorkoutExercise] {
@@ -77,7 +80,7 @@ final class HabitEditorViewModel {
     /// Modèle appliqué, affiché comme rappel dans l'éditeur.
     var appliedTemplateName: String?
 
-    private let originalHabit: Habit?
+    let originalHabit: Habit?
 
     var isEditing: Bool { originalHabit != nil }
     var title: String { isEditing ? "Modifier l'habitude" : "Nouvelle habitude" }
@@ -171,6 +174,9 @@ final class HabitEditorViewModel {
         self.workoutAutoProgress = habit?.workoutAutoProgress ?? false
         self.reminderAdaptive = habit?.reminderAdaptive ?? false
         self.deadlineGoal = habit?.deadlineGoal
+        self.workoutWarmup = habit?.workoutWarmup ?? false
+        self.workoutCooldown = habit?.workoutCooldown ?? false
+        self.nextHabitID = habit?.nextHabitID
     }
 
     /// Remplit le formulaire à partir d'un modèle d'habitude.
@@ -255,7 +261,7 @@ final class HabitEditorViewModel {
         habit.symbolName = symbolName
         habit.letterIcon = usesLetterIcon ? sanitizedLetter : ""
         habit.colorHex = colorHex
-        habit.frequency = frequency
+        habit.frequency = completionMode == .quit ? .daily : frequency
         habit.weekdays = weekdays
         switch frequency {
         case .weekly:
@@ -272,7 +278,7 @@ final class HabitEditorViewModel {
         )
         habit.vacations = vacations
         habit.completionMode = completionMode
-        habit.dailyTarget = completionMode == .workout
+        habit.dailyTarget = completionMode == .workout || completionMode == .quit
             ? 1
             : min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
         habit.timerGoalSeconds = min(
@@ -307,7 +313,10 @@ final class HabitEditorViewModel {
             }
             habit.workoutRestSeconds = min(max(workoutRestSeconds, 0), WorkoutPlan.maxRestSeconds)
             habit.workoutAutoProgress = workoutAutoProgress
+            habit.workoutWarmup = workoutWarmup
+            habit.workoutCooldown = workoutCooldown
         }
+        habit.nextHabitID = nextHabitID == habit.id ? nil : nextHabitID
         habit.reminderAdaptive = reminderAdaptive
         habit.deadlineGoal = deadlineGoal
         if previousMode == .timer, completionMode != .timer {

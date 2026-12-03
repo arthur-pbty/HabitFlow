@@ -32,6 +32,7 @@ struct StatisticsView: View {
                 } else {
                     overviewSection
                     motivationSection
+                    insightsSection
                     weeklyChartSection
                     annualSection
                     habitBreakdownSection
@@ -90,6 +91,52 @@ struct StatisticsView: View {
             .filter { !$0.isUnlocked }
             .max { $0.fraction < $1.fraction }
         return (progress.filter(\.isUnlocked).count, progress.count, next)
+    }
+
+    // MARK: - Constats
+
+    private var insights: [Insight] {
+        let active = habits.filter { !$0.isPaused }
+        let completions = active.flatMap(\.completions)
+        var moodSums: [Date: (total: Int, count: Int)] = [:]
+        for completion in completions {
+            guard let mood = completion.mood else { continue }
+            let day = calendar.startOfDay(for: completion.day)
+            let current = moodSums[day] ?? (0, 0)
+            moodSums[day] = (current.total + mood.rawValue, current.count + 1)
+        }
+        let moods = moodSums.mapValues { Double($0.total) / Double(max($0.count, 1)) }
+        return InsightsEngine(calendar: calendar).insights(
+            habits: active.map(\.snapshot),
+            completionTimes: completions.map(\.createdAt),
+            dayMoods: moods
+        )
+    }
+
+    @ViewBuilder
+    private var insightsSection: some View {
+        let items = insights
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Constats")
+                    .font(.title3.weight(.semibold))
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(items) { insight in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: insight.symbolName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 22)
+                            Text(insight.text)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardBackground(padding: 14)
+            }
+        }
     }
 
     private var motivationSection: some View {

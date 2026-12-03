@@ -13,6 +13,8 @@ struct DashboardView: View {
     @State private var errorMessage: String?
     @State private var showingError = false
     @State private var journalHabit: Habit?
+    @State private var relapseHabit: Habit?
+    @State private var chainSuggestion: Habit?
 
     private var activeHabits: [Habit] {
         habits.filter { !$0.isPaused }
@@ -127,6 +129,30 @@ struct DashboardView: View {
         }
         .sheet(item: $journalHabit) { habit in
             JournalEditorView(habit: habit, day: now)
+        }
+        .confirmationDialog(
+            "Vous avez craqué ?",
+            isPresented: Binding(
+                get: { relapseHabit != nil },
+                set: { if !$0 { relapseHabit = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: relapseHabit
+        ) { habit in
+            Button("Oui, remettre le compteur à zéro", role: .destructive) {
+                recordRelapse(habit)
+            }
+            Button("Non, fausse alerte", role: .cancel) {}
+        } message: { habit in
+            Text("Ce n'est pas grave : votre record de \(habit.quitBestDays(now: now)) j reste enregistré.")
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let next = chainSuggestion {
+                chainBanner(next)
+                    .padding(.horizontal, Design.horizontalPadding)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .task {
             await syncHealth()
@@ -351,7 +377,10 @@ struct DashboardView: View {
         do {
             let service = HabitService(context: context)
             let completed: Bool
-            if habit.completionMode == .workout, !habit.isTargetReached(on: now) {
+            if habit.completionMode == .quit, habit.isTargetReached(on: now) {
+                relapseHabit = habit
+                return
+            } else if habit.completionMode == .workout, !habit.isTargetReached(on: now) {
                 AppRouter.shared.startWorkout(habit)
                 return
             } else if habit.completionMode == .quantity, !habit.isTargetReached(on: now) {
@@ -361,6 +390,7 @@ struct DashboardView: View {
             }
             if completed {
                 Haptics.success()
+                suggestNext(after: habit)
             } else {
                 Haptics.impact(.light)
             }
@@ -373,6 +403,76 @@ struct DashboardView: View {
             showingError = true
             Haptics.warning()
         }
+    }
+
+    private func recordRelapse(_ habit: Habit) {
+        do {
+            try HabitService(context: context).recordRelapse(for: habit)
+            Haptics.warning()
+            withAnimation(.snappy(duration: 0.25)) {
+                now = .now
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+
+    // MARK: - Enchaînements
+
+    /// Propose l'habitude suivante de l'enchaînement si elle reste à faire.
+    private func suggestNext(after habit: Habit) {
+        guard let nextID = habit.nextHabitID,
+              let next = dueHabits.first(where: { $0.id == nextID }),
+              !next.isTargetReached(on: now)
+        else { return }
+        withAnimation(.snappy(duration: 0.3)) {
+            chainSuggestion = next
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if chainSuggestion?.id == next.id {
+                withAnimation { chainSuggestion = nil }
+            }
+        }
+    }
+
+    private func chainBanner(_ next: Habit) -> some View {
+        HStack(spacing: 12) {
+            HabitIcon(symbolName: next.symbolName, letter: next.displayLetter, color: Color(hex: next.colorHex))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Ensuite")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(next.name)
+                    .font(.headline)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button {
+                withAnimation { chainSuggestion = nil }
+                toggle(next)
+            } label: {
+                Text(next.completionMode == .workout ? "Commencer" : "Valider")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 40)
+                    .background(Color(hex: next.colorHex), in: Capsule())
+            }
+            Button {
+                withAnimation { chainSuggestion = nil }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Ignorer")
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     }
 
     private func refreshNotifications(for habit: Habit) {

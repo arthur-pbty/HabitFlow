@@ -18,6 +18,11 @@ enum WidgetActionPerformer {
             switch habit.completionMode {
             case .simple:
                 try service.toggleCompletion(for: habit, on: now)
+            case .quit:
+                // Un appui sur le widget ne doit pas déclarer une rechute.
+                if !habit.isTargetReached(on: now) {
+                    try service.toggleCompletion(for: habit, on: now)
+                }
             case .workout:
                 // Depuis le widget, chaque appui valide l'exercice suivant.
                 if habit.isTargetReached(on: now) {
@@ -46,6 +51,9 @@ enum WidgetActionPerformer {
         }
 
         LiveActivityManager.shared.sync(for: habit)
+        if habit.completionMode == .workout {
+            WorkoutActivityManager.refresh(for: habit)
+        }
         NotificationActionHandler.refreshSharedState(context: context)
         if habit.reminderEnabled {
             Task { await NotificationService.shared.schedule(for: habit) }

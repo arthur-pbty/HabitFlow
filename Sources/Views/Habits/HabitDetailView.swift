@@ -15,6 +15,7 @@ struct HabitDetailView: View {
     @State private var showingTimerFocus = false
     @State private var showingWorkout = false
     @State private var performanceExerciseID: UUID?
+    @State private var confirmingRelapse = false
     @State private var activeAlert: DetailAlert?
     @State private var isDeleted = false
     @State private var journalTarget: JournalTarget?
@@ -269,8 +270,65 @@ struct HabitDetailView: View {
             quantityCard
         } else if isDueToday, habit.completionMode == .workout {
             workoutCard
+        } else if habit.completionMode == .quit {
+            quitCard
         } else {
             todayAction
+        }
+    }
+
+    // MARK: - À arrêter
+
+    private var quitCard: some View {
+        let elapsed = Int(habit.quitElapsed(now: now))
+        let days = elapsed / 86_400
+        let hours = (elapsed % 86_400) / 3_600
+        let best = habit.quitBestDays(now: now)
+        return VStack(spacing: 14) {
+            VStack(spacing: 2) {
+                Text("\(days)")
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(tint)
+                    .contentTransition(.numericText())
+                Text(days == 1 ? "jour sans craquer" : "jours sans craquer")
+                    .font(.headline)
+                Text(hours > 0 ? "et \(hours) h · record : \(best) j" : "Record : \(best) j")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity)
+
+            Button {
+                confirmingRelapse = true
+            } label: {
+                Text("J'ai craqué")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog("Remettre le compteur à zéro ?", isPresented: $confirmingRelapse, titleVisibility: .visible) {
+                Button("Oui, j'ai craqué", role: .destructive) { recordRelapse() }
+                Button("Annuler", role: .cancel) {}
+            } message: {
+                Text("Ce n'est pas un échec : votre record reste enregistré et chaque jour compte à nouveau dès maintenant.")
+            }
+        }
+        .cardBackground(padding: 18)
+    }
+
+    private func recordRelapse() {
+        do {
+            try HabitService(context: context).recordRelapse(for: habit)
+            Haptics.warning()
+            withAnimation(.snappy(duration: 0.25)) {
+                now = .now
+            }
+        } catch {
+            activeAlert = .error(error.localizedDescription)
         }
     }
 

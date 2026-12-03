@@ -33,6 +33,7 @@ enum WidgetUpdater {
             )
         }
         let completed = due.filter { $0.isCompleted(on: now, calendar: calendar) }.count
+        let aggregate = StatisticsCalculator(calendar: calendar).aggregate(active.map(\.snapshot), now: now)
 
         return WidgetSnapshot(
             generatedAt: now,
@@ -40,7 +41,44 @@ enum WidgetUpdater {
             completed: completed,
             due: due.count,
             habits: entries,
-            week: weekSummary(for: active, now: now, calendar: calendar)
+            week: weekSummary(for: active, now: now, calendar: calendar),
+            streak: aggregate.currentStreak,
+            bestStreak: aggregate.bestStreak,
+            workout: workoutSummary(for: due, now: now, calendar: calendar)
+        )
+    }
+
+    /// Première séance du jour : non terminée de préférence.
+    private static func workoutSummary(for due: [Habit], now: Date, calendar: Calendar) -> WidgetWorkout? {
+        let workouts = due.filter { $0.completionMode == .workout && !$0.workoutRoutines.isEmpty }
+        guard let habit = workouts.first(where: { !$0.isCompleted(on: now, calendar: calendar) }) ?? workouts.first else {
+            return nil
+        }
+        let steps = habit.workoutSteps(on: now, calendar: calendar)
+        let finished = habit.isCompleted(on: now, calendar: calendar)
+        let done = finished ? steps.count : habit.workoutDone(on: now, calendar: calendar)
+        let exercises = habit.workoutSessionExercises(on: now, calendar: calendar)
+        let nextExerciseID = done < steps.count ? steps[done].exercise.id : nil
+        let items = exercises.enumerated().map { index, exercise in
+            let exerciseSteps = steps.filter { $0.exercise.id == exercise.id }
+            return WidgetWorkoutItem(
+                id: index,
+                name: exercise.displayName,
+                amount: exercise.compactLabel,
+                isDone: finished || exerciseSteps.allSatisfy { $0.index < done },
+                isNext: exercise.id == nextExerciseID
+            )
+        }
+        let routine = habit.workoutRoutines.count > 1 ? habit.workoutRoutine(on: now, calendar: calendar)?.displayName : nil
+        return WidgetWorkout(
+            habitID: habit.id,
+            name: habit.name,
+            symbolName: habit.symbolName,
+            colorHex: habit.colorHex,
+            routineName: routine,
+            done: done,
+            total: steps.count,
+            items: items
         )
     }
 
@@ -95,6 +133,8 @@ enum WidgetUpdater {
         WidgetSnapshotStore.save(snapshot(for: habits, now: now))
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.widgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.weekWidgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.streakWidgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.workoutWidgetKind)
     }
 
     static func refresh(context: ModelContext, now: Date = .now) {
@@ -117,9 +157,9 @@ enum WidgetUpdater {
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
             return WorkoutPlan.fraction(
                 done: habit.workoutDone(on: date, calendar: calendar),
-                exercises: habit.workoutExercises(on: date, calendar: calendar)
+                exercises: habit.workoutSessionExercises(on: date, calendar: calendar)
             )
-        case .simple:
+        case .simple, .quit:
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
             let target = habit.frequency.usesPeriodTarget
                 ? habit.effectivePeriodTarget
@@ -142,6 +182,10 @@ enum WidgetUpdater {
             guard done < steps.count else { return nil }
             let next = steps[done]
             return "Suivant : \(next.exercise.displayName) \(next.exercise.compactLabel)"
+        }
+        if habit.completionMode == .quit {
+            let days = habit.quitDays(now: date)
+            return days == 0 ? "Premier jour" : "\(days) j sans"
         }
         if habit.completionMode == .quantity {
             return QuantityMath.label(

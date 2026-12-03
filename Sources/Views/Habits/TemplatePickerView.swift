@@ -59,7 +59,7 @@ private struct TemplateRow: View {
             parts.append("\(template.quantityGoal) \(template.quantityUnit)")
         case .workout:
             parts.append(WorkoutPlan.summary(for: template.workoutExercises))
-        case .simple:
+        case .simple, .quit:
             break
         }
         if template.healthMetric != .none {

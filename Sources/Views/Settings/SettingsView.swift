@@ -21,10 +21,14 @@ struct SettingsView: View {
     @State private var autoBackupFolder = AutoBackupService.externalFolderName
     @State private var lastAutoBackup = AutoBackupService.lastBackup
     @State private var isPickingBackupFolder = false
+    @State private var showingVacation = false
+    @State private var vacationReturn = Calendar.habitFlow.date(byAdding: .day, value: 7, to: .now) ?? .now
+    @State private var currentIcon = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
+    @Query private var allHabits: [Habit]
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.7.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
         return "\(version) (\(build))"
     }
 
@@ -33,6 +37,7 @@ struct SettingsView: View {
             appearanceSection
             notificationsSection
             motivationSection
+            vacationSection
             autoBackupSection
             dataSection
             aboutSection
@@ -175,10 +180,149 @@ struct SettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            HStack(spacing: 12) {
+                Text("Couleur")
+                Spacer(minLength: 8)
+                ForEach(AccentTheme.allCases) { accent in
+                    Button {
+                        preferences.accent = accent
+                        Haptics.selection()
+                    } label: {
+                        Circle()
+                            .fill(accent.color)
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                if preferences.accent == accent {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(accent.title)
+                    .accessibilityAddTraits(preferences.accent == accent ? .isSelected : [])
+                }
+            }
+
+            if UIApplication.shared.supportsAlternateIcons {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(AppIconChoice.allCases) { choice in
+                            Button {
+                                setIcon(choice)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(choice.previewImageName)
+                                        .resizable()
+                                        .frame(width: 56, height: 56)
+                                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                .stroke(currentIcon == choice ? Color.accentColor : .clear, lineWidth: 3)
+                                        }
+                                    Text(choice.title)
+                                        .font(.caption2)
+                                        .foregroundStyle(currentIcon == choice ? .primary : .secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Icône \(choice.title)")
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
         } header: {
             Text("Apparence")
         } footer: {
             Text("Le mode Système suit automatiquement le réglage clair ou sombre de l'iPhone.")
+        }
+    }
+
+    private func setIcon(_ choice: AppIconChoice) {
+        guard choice != currentIcon else { return }
+        Haptics.selection()
+        Task {
+            do {
+                try await UIApplication.shared.setAlternateIconName(choice.iconName)
+                currentIcon = choice
+            } catch {
+                activeAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: - Vacances
+
+    private var habitsOnVacation: Int {
+        allHabits.filter { !$0.isPaused && $0.isOnVacation(on: .now) }.count
+    }
+
+    private var vacationSection: some View {
+        Section {
+            if habitsOnVacation > 0 {
+                Button("Revenir de vacances maintenant") {
+                    do {
+                        try HabitService(context: context).endVacation(for: allHabits)
+                        WidgetUpdater.refresh(context: context)
+                        Haptics.success()
+                    } catch {
+                        activeAlert = .error(error.localizedDescription)
+                    }
+                }
+            } else {
+                Button("Partir en vacances…") {
+                    showingVacation = true
+                }
+                .sheet(isPresented: $showingVacation) {
+                    NavigationStack {
+                        Form {
+                            DatePicker(
+                                "Retour le",
+                                selection: $vacationReturn,
+                                in: Date.now...,
+                                displayedComponents: .date
+                            )
+                            .datePickerStyle(.graphical)
+                        }
+                        .navigationTitle("Vacances")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Annuler") { showingVacation = false }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Valider") {
+                                    startVacation()
+                                }
+                                .fontWeight(.semibold)
+                            }
+                        }
+                    }
+                    .presentationDetents([.large])
+                }
+            }
+        } header: {
+            Text("Vacances")
+        } footer: {
+            Text(
+                habitsOnVacation > 0
+                    ? "\(habitsOnVacation) habitude(s) en vacances : vos séries sont protégées."
+                    : "Met toutes vos habitudes en pause jusqu'à la date de retour, sans casser vos séries."
+            )
+        }
+    }
+
+    private func startVacation() {
+        do {
+            try HabitService(context: context).startVacation(for: allHabits, until: vacationReturn)
+            WidgetUpdater.refresh(context: context)
+            showingVacation = false
+            Haptics.success()
+        } catch {
+            activeAlert = .error(error.localizedDescription)
         }
     }
 

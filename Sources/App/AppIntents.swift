@@ -15,11 +15,12 @@ struct HabitEntity: AppEntity, Identifiable, Hashable, Sendable {
     let name: String
     let symbolName: String
     let isTimer: Bool
+    var modeTitle: String = HabitCompletionMode.simple.title
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(
             title: "\(name)",
-            subtitle: isTimer ? "Minuteur" : "Validation simple",
+            subtitle: "\(modeTitle)",
             image: .init(systemName: symbolName)
         )
     }
@@ -71,7 +72,8 @@ extension HabitEntity {
             id: habit.id,
             name: habit.name,
             symbolName: habit.symbolName,
-            isTimer: habit.completionMode == .timer
+            isTimer: habit.completionMode == .timer,
+            modeTitle: habit.completionMode.title
         )
     }
 }
@@ -97,6 +99,9 @@ enum HabitIntentError: LocalizedError {
     case paused
     case notDue
     case notTimer
+    case notWorkout
+    case noWorkout
+    case notQuantity
 
     var errorDescription: String? {
         switch self {
@@ -108,6 +113,12 @@ enum HabitIntentError: LocalizedError {
             "Cette habitude n'est pas prévue aujourd'hui."
         case .notTimer:
             "Cette habitude ne se valide pas avec un minuteur."
+        case .notWorkout:
+            "Cette habitude n'est pas une séance."
+        case .noWorkout:
+            "Aucune séance n'est prévue aujourd'hui."
+        case .notQuantity:
+            "Cette habitude ne se compte pas en quantité."
         }
     }
 }
@@ -176,6 +187,83 @@ struct StartHabitTimerIntent: AppIntent {
     }
 }
 
+// MARK: - Lancer une séance
+
+struct StartWorkoutIntent: AppIntent {
+    static let title: LocalizedStringResource = "Lancer ma séance"
+    static let description = IntentDescription(
+        "Ouvre HabitFlow sur la séance guidée du jour.",
+        categoryName: "Habitudes"
+    )
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Séance")
+    var habit: HabitEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let target: Habit
+        if let habit {
+            let (found, _) = try habitContext(for: habit)
+            guard found.completionMode == .workout else { throw HabitIntentError.notWorkout }
+            target = found
+        } else {
+            let context = AppEnvironment.shared.container.mainContext
+            let habits = (try? context.fetch(FetchDescriptor<Habit>(sortBy: [SortDescriptor(\Habit.sortOrder)]))) ?? []
+            let workouts = habits.filter {
+                $0.completionMode == .workout && !$0.isPaused && $0.isDue(on: .now, now: .now)
+            }
+            guard let next = workouts.first(where: { !$0.isCompleted(on: .now) }) ?? workouts.first else {
+                throw HabitIntentError.noWorkout
+            }
+            target = next
+        }
+        guard !target.isPaused else { throw HabitIntentError.paused }
+        AppRouter.shared.showToday()
+        AppRouter.shared.startWorkout(target)
+        return .result()
+    }
+}
+
+// MARK: - Ajouter une quantité
+
+struct AddQuantityIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ajouter à une habitude"
+    static let description = IntentDescription(
+        "Ajoute une quantité (un verre d'eau, des pages…) à une habitude, sans ouvrir l'app.",
+        categoryName: "Habitudes"
+    )
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Habitude")
+    var habit: HabitEntity
+
+    @Parameter(title: "Quantité", default: 1, inclusiveRange: (1, 10_000))
+    var amount: Int
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ajouter \(\.$amount) à \(\.$habit)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let (target, context) = try habitContext(for: habit)
+        guard target.completionMode == .quantity else { throw HabitIntentError.notQuantity }
+        guard !target.isPaused else { throw HabitIntentError.paused }
+
+        _ = try HabitService(context: context).addQuantity(amount, for: target, on: .now)
+        WidgetUpdater.refresh(context: context)
+        Haptics.success()
+
+        let label = QuantityMath.label(
+            amount: target.quantity(on: .now),
+            goal: target.dailyQuantityGoal,
+            unit: target.displayQuantityUnit
+        )
+        return .result(dialog: IntentDialog(stringLiteral: "C'est noté : \(label)."))
+    }
+}
+
 // MARK: - Ouvrir la journée
 
 struct OpenTodayIntent: AppIntent {
@@ -214,6 +302,25 @@ struct HabitFlowShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Minuteur",
             systemImageName: "stopwatch"
+        )
+        AppShortcut(
+            intent: StartWorkoutIntent(),
+            phrases: [
+                "Lance ma séance dans \(.applicationName)",
+                "Commence ma séance avec \(.applicationName)"
+            ],
+            shortTitle: "Séance",
+            systemImageName: "figure.strengthtraining.traditional"
+        )
+        AppShortcut(
+            intent: AddQuantityIntent(),
+            phrases: [
+                "Ajoute \(\.$habit) dans \(.applicationName)",
+                "Ajouter à \(\.$habit) dans \(.applicationName)",
+                "Ajouter une quantité dans \(.applicationName)"
+            ],
+            shortTitle: "Ajouter",
+            systemImageName: "plus.circle"
         )
         AppShortcut(
             intent: OpenTodayIntent(),

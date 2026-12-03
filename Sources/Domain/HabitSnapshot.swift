@@ -10,6 +10,9 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
     case quantity
     /// Une séance d'exercices enchaînés (pompes, squats, gainage…).
     case workout
+    /// Une habitude à arrêter (tabac, sucre…) : chaque jour sans craquer
+    /// est validé automatiquement.
+    case quit
 
     var id: String { rawValue }
 
@@ -19,6 +22,7 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
         case .timer: "Minuteur"
         case .quantity: "Quantité"
         case .workout: "Séance"
+        case .quit: "À arrêter"
         }
     }
 
@@ -32,6 +36,8 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
             "Une quantité est cumulée au fil de la journée (verres, pages, pas…). L'objectif atteint valide l'habitude."
         case .workout:
             "Une liste d'exercices à enchaîner : répétitions ou durée. La séance terminée valide l'habitude."
+        case .quit:
+            "Chaque journée sans craquer compte automatiquement. Un appui sur « J'ai craqué » remet le compteur à zéro, sans effacer votre record."
         }
     }
 }

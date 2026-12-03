@@ -94,6 +94,17 @@ final class Habit {
     /// Rappel décalé vers l'heure habituelle de validation.
     var reminderAdaptive: Bool = false
 
+    // MARK: 1.7.0
+
+    /// Échauffement ajouté avant la séance.
+    var workoutWarmup: Bool = false
+    /// Étirements ajoutés après la séance.
+    var workoutCooldown: Bool = false
+    /// Habitude « à arrêter » : instants des rechutes, encodés en JSON.
+    var quitRelapsesData: Data?
+    /// Habitude proposée juste après celle-ci (enchaînement).
+    var nextHabitID: UUID?
+
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
 
@@ -142,7 +153,11 @@ final class Habit {
         workoutAutoProgress: Bool = false,
         workoutLog: [WorkoutLogEntry] = [],
         deadlineGoal: DeadlineGoal? = nil,
-        reminderAdaptive: Bool = false
+        reminderAdaptive: Bool = false,
+        workoutWarmup: Bool = false,
+        workoutCooldown: Bool = false,
+        quitRelapses: [Date] = [],
+        nextHabitID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -196,6 +211,10 @@ final class Habit {
         self.workoutLogData = workoutLog.isEmpty ? nil : try? JSONEncoder().encode(workoutLog)
         self.deadlineGoalData = deadlineGoal.flatMap { try? JSONEncoder().encode($0) }
         self.reminderAdaptive = reminderAdaptive
+        self.workoutWarmup = workoutWarmup
+        self.workoutCooldown = workoutCooldown
+        self.quitRelapsesData = quitRelapses.isEmpty ? nil : try? JSONEncoder().encode(quitRelapses.sorted())
+        self.nextHabitID = nextHabitID
     }
 }
 
@@ -399,12 +418,22 @@ extension Habit {
         workoutRoutines.flatMap(\.exercises)
     }
 
+    /// Exercices réellement enchaînés ce jour-là : échauffement éventuel,
+    /// programme du jour, étirements éventuels.
+    func workoutSessionExercises(on date: Date, calendar: Calendar = .habitFlow) -> [WorkoutExercise] {
+        WorkoutPlan.sessionExercises(
+            workoutExercises(on: date, calendar: calendar),
+            warmup: workoutWarmup,
+            cooldown: workoutCooldown
+        )
+    }
+
     func workoutSteps(on date: Date, calendar: Calendar = .habitFlow) -> [WorkoutStep] {
-        WorkoutPlan.steps(for: workoutExercises(on: date, calendar: calendar))
+        WorkoutPlan.steps(for: workoutSessionExercises(on: date, calendar: calendar))
     }
 
     func workoutStepCount(on date: Date, calendar: Calendar = .habitFlow) -> Int {
-        WorkoutPlan.stepCount(for: workoutExercises(on: date, calendar: calendar))
+        WorkoutPlan.stepCount(for: workoutSessionExercises(on: date, calendar: calendar))
     }
 
     var workoutSteps: [WorkoutStep] { workoutSteps(on: .now) }
@@ -419,7 +448,7 @@ extension Habit {
     func workoutDone(on date: Date, calendar: Calendar = .habitFlow) -> Int {
         WorkoutPlan.clampedProgress(
             workoutProgress[calendar.startOfDay(for: date)] ?? 0,
-            exercises: workoutExercises(on: date, calendar: calendar)
+            exercises: workoutSessionExercises(on: date, calendar: calendar)
         )
     }
 
@@ -428,7 +457,7 @@ extension Habit {
         let day = calendar.startOfDay(for: date)
         let clamped = WorkoutPlan.clampedProgress(
             steps,
-            exercises: workoutExercises(on: day, calendar: calendar)
+            exercises: workoutSessionExercises(on: day, calendar: calendar)
         )
         if clamped == 0 {
             progress.removeValue(forKey: day)
@@ -458,6 +487,52 @@ extension Habit {
     /// L'augmentation de difficulté est-elle à proposer ?
     var isWorkoutIncreaseDue: Bool {
         workoutAutoProgress && workoutSessionsSinceIncrease >= WorkoutPlan.sessionsBeforeIncrease
+    }
+
+    // MARK: - À arrêter
+
+    /// Instants où l'utilisateur a indiqué avoir craqué.
+    var quitRelapses: [Date] {
+        get {
+            guard let quitRelapsesData,
+                  let dates = try? JSONDecoder().decode([Date].self, from: quitRelapsesData)
+            else { return [] }
+            return dates.sorted()
+        }
+        set {
+            let sorted = newValue.sorted().suffix(500)
+            quitRelapsesData = sorted.isEmpty ? nil : try? JSONEncoder().encode(Array(sorted))
+        }
+    }
+
+    func hasRelapse(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        quitRelapses.contains { calendar.isDate($0, inSameDayAs: date) }
+    }
+
+    /// Début de la série en cours : la dernière rechute ou la création.
+    var quitStreakStart: Date {
+        max(quitRelapses.last ?? createdAt, createdAt)
+    }
+
+    /// Temps passé sans craquer depuis la dernière rechute.
+    func quitElapsed(now: Date = .now) -> TimeInterval {
+        max(0, now.timeIntervalSince(quitStreakStart))
+    }
+
+    /// Nombre de jours entiers sans craquer.
+    func quitDays(now: Date = .now) -> Int {
+        Int(quitElapsed(now: now) / 86_400)
+    }
+
+    /// Plus longue période sans craquer, en jours entiers.
+    func quitBestDays(now: Date = .now) -> Int {
+        var marks = [createdAt] + quitRelapses.filter { $0 >= createdAt }
+        marks.append(now)
+        var best = 0.0
+        for index in 1..<marks.count {
+            best = max(best, marks[index].timeIntervalSince(marks[index - 1]))
+        }
+        return Int(best / 86_400)
     }
 
     // MARK: - Objectif à échéance
@@ -565,6 +640,12 @@ extension Habit {
         set {
             vacationsData = try? JSONEncoder().encode(newValue.sorted { $0.start < $1.start })
         }
+    }
+
+    /// Indique si un jour tombe dans une période de vacances.
+    func isOnVacation(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        return vacations.contains { $0.contains(day, calendar: calendar) }
     }
 
     /// Indique si un jour est volontairement exclu (exception ou vacance).

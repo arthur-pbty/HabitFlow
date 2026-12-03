@@ -152,7 +152,11 @@ enum BackupService {
                     workoutAutoProgress: record.workoutAutoProgress ?? false,
                     workoutLog: record.workoutLog ?? [],
                     deadlineGoal: record.deadlineGoal,
-                    reminderAdaptive: record.reminderAdaptive ?? false
+                    reminderAdaptive: record.reminderAdaptive ?? false,
+                    workoutWarmup: record.workoutWarmup ?? false,
+                    workoutCooldown: record.workoutCooldown ?? false,
+                    quitRelapses: record.quitRelapses ?? [],
+                    nextHabitID: record.nextHabitID
                 )
                 context.insert(habit)
 
@@ -191,8 +195,8 @@ enum BackupService {
 
     private static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.6.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
+            ?? "1.7.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
         return "\(version) (\(build))"
     }
 }
@@ -266,7 +270,11 @@ extension HabitFlowBackup.HabitRecord {
             workoutAutoProgress: habit.workoutAutoProgress ? true : nil,
             workoutLog: habit.workoutLog.isEmpty ? nil : habit.workoutLog,
             deadlineGoal: habit.deadlineGoal,
-            reminderAdaptive: habit.reminderAdaptive ? true : nil
+            reminderAdaptive: habit.reminderAdaptive ? true : nil,
+            workoutWarmup: habit.workoutWarmup ? true : nil,
+            workoutCooldown: habit.workoutCooldown ? true : nil,
+            quitRelapses: habit.quitRelapses.isEmpty ? nil : habit.quitRelapses,
+            nextHabitID: habit.nextHabitID
         )
     }
 }

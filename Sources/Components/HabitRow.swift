@@ -49,7 +49,9 @@ struct HabitRow: View {
                         .frame(width: 25, height: 25)
                         .animation(.snappy(duration: 0.25), value: quantityFraction)
                     } else {
-                        Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                        Image(systemName: habit.completionMode == .quit
+                            ? (isCompleted ? "checkmark.shield.fill" : "shield")
+                            : (isCompleted ? "checkmark.circle.fill" : "circle"))
                             .font(.system(size: 27, weight: .regular))
                             .foregroundStyle(isCompleted ? tint : Color.secondary.opacity(0.55))
                             .contentTransition(.symbolEffect(.replace))
@@ -69,7 +71,7 @@ struct HabitRow: View {
 
     private var quantityFraction: Double {
         if habit.completionMode == .workout {
-            return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutExercises(on: now))
+            return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutSessionExercises(on: now))
         }
         return QuantityMath.fraction(
             amount: habit.quantity(on: now),
@@ -78,6 +80,9 @@ struct HabitRow: View {
     }
 
     private var accessibilityAction: String {
+        if habit.completionMode == .quit {
+            return isCompleted ? "J'ai craqué pour \(habit.name)" : "Valider la journée sans \(habit.name)"
+        }
         if isCompleted { return "Annuler la validation de \(habit.name)" }
         if habit.completionMode == .workout {
             return "Lancer la séance \(habit.name)"
@@ -107,8 +112,12 @@ struct HabitRow: View {
             let exercises = routine?.exercises ?? []
             let prefix = habit.workoutRoutines.count > 1 ? "\(routine?.displayName ?? "") · " : ""
             return done > 0
-                ? "\(prefix)\(done)/\(WorkoutPlan.stepCount(for: exercises)) étapes"
+                ? "\(prefix)\(done)/\(habit.workoutStepCount(on: now)) étapes"
                 : prefix + WorkoutPlan.summary(for: exercises)
+        case .quit:
+            let days = habit.quitDays(now: now)
+            if !isCompleted { return "Rechute aujourd'hui · on repart" }
+            return days == 0 ? "Premier jour" : "\(days) j sans"
         case .timer:
             let goal = AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds)
             let elapsed = habit.timerSeconds(on: now, now: now)

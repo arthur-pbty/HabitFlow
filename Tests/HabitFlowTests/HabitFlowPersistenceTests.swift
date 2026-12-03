@@ -462,4 +462,26 @@ struct HabitFlowPersistenceTests {
         #expect(habit.workoutLog.isEmpty)
         #expect(habit.workoutRoutine(on: day(daysAgo: 1))?.name == "Haut")
     }
+
+    @Test("Une habitude à arrêter se valide seule et repart après une rechute")
+    func quitHabitSyncAndRelapse() throws {
+        let store = try makeStore()
+        let habit = Habit(name: "Tabac", createdAt: day(daysAgo: 3), completionMode: .quit)
+        store.context.insert(habit)
+        try store.context.save()
+        let service = HabitService(context: store.context)
+
+        try service.syncQuitHabits([habit])
+        #expect(habit.isCompleted(on: .now))
+        #expect(habit.isCompleted(on: day(daysAgo: 3)))
+        #expect(habit.quitDays() >= 3)
+
+        try service.recordRelapse(for: habit)
+        #expect(!habit.isCompleted(on: .now))
+        #expect(habit.quitDays() == 0)
+        #expect(habit.quitBestDays() >= 3)
+
+        try service.syncQuitHabits([habit])
+        #expect(!habit.isCompleted(on: .now))
+    }
 }

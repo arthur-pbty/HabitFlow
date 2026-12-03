@@ -84,6 +84,10 @@ struct HabitFlowBackup: Codable, Sendable {
         var workoutLog: [WorkoutLogEntry]? = nil
         var deadlineGoal: DeadlineGoal? = nil
         var reminderAdaptive: Bool? = nil
+        var workoutWarmup: Bool? = nil
+        var workoutCooldown: Bool? = nil
+        var quitRelapses: [Date]? = nil
+        var nextHabitID: UUID? = nil
     }
 }
 

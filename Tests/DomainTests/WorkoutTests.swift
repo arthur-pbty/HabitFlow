@@ -62,4 +62,26 @@ final class WorkoutTests: XCTestCase {
         XCTAssertEqual(exercise.clampedSets, WorkoutExercise.maxSets)
         XCTAssertEqual(exercise.clampedReps, 1)
     }
+
+    func testParsesMaxEfforts() {
+        let exercises = WorkoutParser.parseList("max pompes, gainage max, 3x max tractions")
+        XCTAssertEqual(exercises.map(\.name), ["Pompes", "Gainage", "Tractions"])
+        XCTAssertTrue(exercises.allSatisfy(\.isMaxEffort))
+        XCTAssertEqual(exercises[1].kind, .duration)
+        XCTAssertEqual(exercises[2].sets, 3)
+        XCTAssertEqual(exercises[0].compactLabel, "max")
+
+        let mixed = WorkoutParser.parseList("20 pompes max squats")
+        XCTAssertEqual(mixed.map(\.name), ["Pompes", "Squats"])
+        XCTAssertFalse(mixed[0].isMaxEffort)
+        XCTAssertTrue(mixed[1].isMaxEffort)
+    }
+
+    func testSessionAddsWarmupAndCooldown() {
+        let routine: [WorkoutExercise] = [.reps(10, "Pompes")]
+        XCTAssertEqual(WorkoutPlan.sessionExercises(routine, warmup: true, cooldown: true).count, 7)
+        XCTAssertEqual(WorkoutPlan.sessionExercises(routine, warmup: false, cooldown: true).first?.name, "Pompes")
+        XCTAssertTrue(WorkoutPlan.sessionExercises([], warmup: true, cooldown: true).isEmpty)
+        XCTAssertEqual(WorkoutPlan.progressed([WorkoutExercise(name: "X", reps: 20, isMax: true)])[0].reps, 20)
+    }
 }

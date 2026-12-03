@@ -10,6 +10,7 @@ final class PreferencesStore {
         static let freezesPerMonth = "habitflow.preferences.freezesPerMonth"
         static let weeklyReportEnabled = "habitflow.preferences.weeklyReportEnabled"
         static let dashboardCategory = "habitflow.preferences.dashboardCategory"
+        static let accent = "habitflow.preferences.accent"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -47,6 +48,13 @@ final class PreferencesStore {
         }
     }
 
+    /// Couleur d'accent de l'interface.
+    var accent: AccentTheme {
+        didSet {
+            defaults.set(accent.rawValue, forKey: Keys.accent)
+        }
+    }
+
     var freezePolicy: StreakFreezePolicy {
         StreakFreezePolicy(perMonth: freezesPerMonth)
     }
@@ -66,6 +74,7 @@ final class PreferencesStore {
         self.weeklyReportEnabled = defaults.bool(forKey: Keys.weeklyReportEnabled)
         self.dashboardCategory = defaults.string(forKey: Keys.dashboardCategory)
             .flatMap(HabitCategory.init(rawValue:))
+        self.accent = AccentTheme(rawValue: defaults.string(forKey: Keys.accent) ?? "") ?? .green
     }
 
     func resetToDefaults() {
@@ -74,6 +83,8 @@ final class PreferencesStore {
         freezesPerMonth = StreakFreezePolicy.defaultPerMonth
         weeklyReportEnabled = false
         dashboardCategory = nil
+        accent = .green
+        defaults.removeObject(forKey: Keys.accent)
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.notificationsExplained)
         defaults.removeObject(forKey: Keys.freezesPerMonth)

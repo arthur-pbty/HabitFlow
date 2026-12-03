@@ -28,6 +28,9 @@ struct WorkoutExercise: Codable, Hashable, Identifiable, Sendable {
     var reps: Int
     var seconds: Int
     var sets: Int
+    /// « Au maximum » : pompes jusqu'à l'échec, gainage le plus long
+    /// possible. Optionnel pour relire les anciennes données.
+    var isMax: Bool?
 
     init(
         id: UUID = UUID(),
@@ -35,7 +38,8 @@ struct WorkoutExercise: Codable, Hashable, Identifiable, Sendable {
         kind: Kind = .reps,
         reps: Int = 10,
         seconds: Int = 60,
-        sets: Int = 1
+        sets: Int = 1,
+        isMax: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -43,7 +47,10 @@ struct WorkoutExercise: Codable, Hashable, Identifiable, Sendable {
         self.reps = reps
         self.seconds = seconds
         self.sets = sets
+        self.isMax = isMax
     }
+
+    var isMaxEffort: Bool { isMax == true }
 
     static func reps(_ count: Int, _ name: String, sets: Int = 1) -> WorkoutExercise {
         WorkoutExercise(name: name, kind: .reps, reps: count, sets: sets)
@@ -65,6 +72,7 @@ struct WorkoutExercise: Codable, Hashable, Identifiable, Sendable {
 
     /// « 20 », « 1 min », « 45 s ».
     var amountLabel: String {
+        if isMaxEffort { return "max" }
         switch kind {
         case .reps:
             return "\(clampedReps)"
@@ -75,6 +83,9 @@ struct WorkoutExercise: Codable, Hashable, Identifiable, Sendable {
 
     /// « ×20 », « 3 × 20 », « 1 min », « 3 × 45 s ».
     var compactLabel: String {
+        if isMaxEffort {
+            return clampedSets > 1 ? "\(clampedSets) × max" : "max"
+        }
         let amount = kind == .reps ? "×\(clampedReps)" : amountLabel
         guard clampedSets > 1 else { return amount }
         return kind == .reps ? "\(clampedSets) × \(clampedReps)" : "\(clampedSets) × \(amountLabel)"
@@ -171,6 +182,20 @@ enum WorkoutParser {
             .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !text.isEmpty else { return nil }
 
+        // « max pompes », « pompes max », « gainage max », « 3x max pompes »
+        if let m = match(#"^(?:(\d+)\s*x\s*)?max(?:imum)?\s+(?:de\s+|d')?(.+)$"#, text)
+            ?? match(#"^()(.+?)\s+(?:au\s+)?max(?:imum)?$"#, text) {
+            let exerciseName = name(m[1])
+            let sets = Int(m[0]) ?? 1
+            let holds = ["gainage", "planche", "chaise", "suspension", "pont"]
+                .contains { exerciseName.lowercased().contains($0) }
+            var exercise = holds
+                ? WorkoutExercise.duration(60, exerciseName, sets: sets)
+                : WorkoutExercise.reps(20, exerciseName, sets: sets)
+            exercise.isMax = true
+            return exercise.clamped
+        }
+
         // 3x20 pompes
         if let m = match(#"^(\d+)\s*x\s*(\d+)\s+(.+)$"#, text) {
             return .reps(Int(m[1]) ?? 10, name(m[2]), sets: Int(m[0]) ?? 1).clamped
@@ -226,9 +251,11 @@ enum WorkoutParser {
             var sawWordAfterNumber = false
             var sawNumber = false
             for token in part.split(separator: " ").map(String.init) {
-                let startsWithDigit = token.first?.isNumber == true
+                let isMaxToken = token.lowercased() == "max"
+                let startsWithDigit = token.first?.isNumber == true || isMaxToken
                 let previous = current.last?.lowercased() ?? ""
-                if startsWithDigit, sawWordAfterNumber, previous != "x" {
+                let afterTrailingMax = previous == "max" && current.count > 1 && token.first?.isNumber == true
+                if startsWithDigit, sawWordAfterNumber || afterTrailingMax, previous != "x" {
                     result.append(current.joined(separator: " "))
                     current = []
                     sawWordAfterNumber = false
@@ -322,6 +349,32 @@ struct WorkoutRoutine: Codable, Hashable, Identifiable, Sendable {
 }
 
 extension WorkoutPlan {
+    /// Échauffement proposé avant la séance (identifiants fixes).
+    static let warmup: [WorkoutExercise] = [
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000001")!, name: "Montées de genoux", kind: .duration, seconds: 30),
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000002")!, name: "Rotations des bras", kind: .duration, seconds: 30),
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000003")!, name: "Jumping jacks", kind: .duration, seconds: 30)
+    ]
+
+    /// Étirements proposés après la séance (identifiants fixes).
+    static let cooldown: [WorkoutExercise] = [
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000011")!, name: "Étirement des quadriceps", kind: .duration, seconds: 30),
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000012")!, name: "Étirement des ischios", kind: .duration, seconds: 30),
+        WorkoutExercise(id: UUID(uuidString: "6F1C0000-0000-4000-8000-000000000013")!, name: "Étirement des épaules", kind: .duration, seconds: 30)
+    ]
+
+    static let routineExtrasIDs: Set<UUID> = Set((warmup + cooldown).map(\.id))
+
+    /// Exercices réellement enchaînés : échauffement, programme, étirements.
+    static func sessionExercises(
+        _ routine: [WorkoutExercise],
+        warmup includeWarmup: Bool,
+        cooldown includeCooldown: Bool
+    ) -> [WorkoutExercise] {
+        guard !routine.isEmpty else { return [] }
+        return (includeWarmup ? warmup : []) + routine + (includeCooldown ? cooldown : [])
+    }
+
     /// Séances terminées avant de proposer une augmentation.
     static let sessionsBeforeIncrease = 3
     /// Repos par défaut entre deux étapes, en secondes.
@@ -340,6 +393,7 @@ extension WorkoutPlan {
     static func progressed(_ exercises: [WorkoutExercise]) -> [WorkoutExercise] {
         exercises.map { exercise in
             var copy = exercise.clamped
+            guard !copy.isMaxEffort else { return copy }
             switch copy.kind {
             case .reps:
                 let increase = max(1, Int((Double(copy.reps) * 0.1).rounded()))

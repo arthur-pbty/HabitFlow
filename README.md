@@ -17,10 +17,14 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (64 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (67 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
+>
+> Version 1.7.0 (build 8) : séance sur l'écran verrouillé, Siri, mode
+> « au max », échauffement, habitudes à arrêter, enchaînements, constats,
+> widgets Série et Séance, vacances globales, couleurs et icônes.
 >
 > Version 1.6.0 (build 7) : repos et progression automatique dans les
 > séances, performances, rotation de séances, objectifs à échéance, rappels
@@ -51,6 +55,26 @@ ne dépend d'aucun service externe.
 12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
+
+### Nouveautés 1.7.0
+
+- **Séance sur l'écran verrouillé et dans la Dynamic Island** : exercice en
+  cours, compte à rebours du repos et bouton « Fait » sans déverrouiller.
+- **Siri et Raccourcis** : « Lance ma séance dans HabitFlow », « Ajoute
+  <habitude> dans HabitFlow » (quantité).
+- **Exercices « au max »** : `max pompes`, `gainage max`… Compteur ou chrono
+  montant, record affiché ; alimente les performances et les objectifs.
+- **Échauffement et étirements** ajoutables avant et après la séance.
+- **Habitudes à arrêter** (tabac, sucre…) : chaque jour sans craquer compte
+  tout seul ; « J'ai craqué » remet le compteur à zéro en gardant le record.
+- **Enchaînements** : « Ensuite » propose l'habitude suivante dès qu'une
+  habitude est validée.
+- **Constats** dans Progrès : moment de la journée, week-end, meilleur jour,
+  tendance et lien avec l'humeur.
+- **Widgets** : Série (écran verrouillé et accueil) et Séance (moyen/grand,
+  exercice suivant validable).
+- **Vacances** pour toutes les habitudes d'un coup, avec date de retour.
+- **Couleur d'accent** et **icônes alternatives** dans les réglages.
 
 ### Nouveautés 1.6.0
 

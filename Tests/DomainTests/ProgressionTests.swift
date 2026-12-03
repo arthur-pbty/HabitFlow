@@ -92,4 +92,27 @@ final class ProgressionTests: XCTestCase {
         XCTAssertEqual(pruned, ["HabitFlow-auto-2026-06-02.json", "HabitFlow-auto-2026-06-01.json"])
         XCTAssertTrue(AutoBackupPolicy.filename(for: date(2026, 6, 9)).hasPrefix("HabitFlow-auto-2026-06-0"))
     }
+
+    func testInsightsNeedEnoughDataAndSpotWeekendGap() {
+        let calendar = Calendar.habitFlow
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000))
+        let created = calendar.date(byAdding: .day, value: -60, to: today)!
+        var completions: Set<Date> = []
+        for offset in 1...56 {
+            let day = calendar.date(byAdding: .day, value: -offset, to: today)!
+            let weekday = calendar.component(.weekday, from: day)
+            if weekday != 1 && weekday != 7 { completions.insert(day) }
+        }
+        let habit = HabitSnapshot(
+            id: UUID(), name: "Lecture", createdAt: created, frequency: .daily,
+            completions: completions
+        )
+        let engine = InsightsEngine(calendar: calendar)
+        let gap = engine.weekendGap(habits: [habit], now: today)
+        XCTAssertNotNil(gap)
+        XCTAssertTrue(gap?.text.contains("flanche le week-end") == true)
+
+        XCTAssertTrue(engine.insights(habits: [], completionTimes: [], dayMoods: [:], now: today).isEmpty)
+        XCTAssertNil(engine.timeOfDay([today], now: today))
+    }
 }

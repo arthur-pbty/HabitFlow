@@ -6,6 +6,9 @@ struct HabitFlowWidgetBundle: WidgetBundle {
     var body: some Widget {
         TodayWidget()
         WeekWidget()
+        StreakWidget()
+        WorkoutWidget()
         HabitTimerLiveActivity()
+        WorkoutLiveActivity()
     }
 }
