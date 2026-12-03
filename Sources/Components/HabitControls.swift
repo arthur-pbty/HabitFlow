@@ -125,7 +125,8 @@ struct SymbolPickerView: View {
     private var filteredSymbols: [HabitSymbol] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return Self.symbols }
-        let terms = query
+        let terms =
+            query
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .split(separator: " ")
             .map(String.init)

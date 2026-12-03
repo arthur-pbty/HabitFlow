@@ -8,7 +8,8 @@ enum WidgetUpdater {
     static func snapshot(for habits: [Habit], now: Date = .now) -> WidgetSnapshot {
         let calendar = Calendar.habitFlow
         let day = calendar.startOfDay(for: now)
-        let active = habits
+        let active =
+            habits
             .filter { !$0.isPaused }
             .sorted { lhs, rhs in
                 if lhs.sortOrder != rhs.sortOrder {
@@ -100,10 +101,12 @@ enum WidgetUpdater {
             }
             let day = calendar.startOfDay(for: date)
             let isFuture = day > today
-            let expected = isFuture
+            let expected =
+                isFuture
                 ? 0
                 : habits.filter { $0.isDue(on: day, now: now, calendar: calendar) }.count
-            let completed = isFuture
+            let completed =
+                isFuture
                 ? 0
                 : habits.filter { $0.isCompleted(on: day, calendar: calendar) }.count
             return WidgetDayEntry(
@@ -114,13 +117,14 @@ enum WidgetUpdater {
             )
         }
 
-        let summary = interval.map {
-            StatisticsCalculator(calendar: calendar).progress(
-                for: habits.map(\.snapshot),
-                in: $0,
-                now: now
-            )
-        } ?? ProgressSummary()
+        let summary =
+            interval.map {
+                StatisticsCalculator(calendar: calendar).progress(
+                    for: habits.map(\.snapshot),
+                    in: $0,
+                    now: now
+                )
+            } ?? ProgressSummary()
 
         return WidgetWeekSummary(
             start: start,
@@ -170,10 +174,12 @@ enum WidgetUpdater {
             )
         case .simple, .quit:
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
-            let target = habit.frequency.usesPeriodTarget
+            let target =
+                habit.frequency.usesPeriodTarget
                 ? habit.effectivePeriodTarget
                 : habit.clampedDailyTarget
-            let count = habit.frequency.usesPeriodTarget
+            let count =
+                habit.frequency.usesPeriodTarget
                 ? habit.periodCompletionCount(containing: date, calendar: calendar)
                 : habit.completionCount(on: date, calendar: calendar)
             return min(1, Double(count) / Double(max(target, 1)))

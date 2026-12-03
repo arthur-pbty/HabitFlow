@@ -53,11 +53,11 @@ struct ToggleHabitWidgetIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         guard let identifier = UUID(uuidString: habitID) else { return .result() }
         #if WIDGET_EXTENSION
-        WidgetPendingActions.enqueue(identifier)
-        WidgetSnapshotStore.markToggled(identifier)
-        WidgetCenter.shared.reloadAllTimelines()
+            WidgetPendingActions.enqueue(identifier)
+            WidgetSnapshotStore.markToggled(identifier)
+            WidgetCenter.shared.reloadAllTimelines()
         #else
-        WidgetActionPerformer.perform(habitID: identifier)
+            WidgetActionPerformer.perform(habitID: identifier)
         #endif
         return .result()
     }

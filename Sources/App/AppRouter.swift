@@ -73,11 +73,6 @@ final class AppRouter {
         isShowingWeeklyReport = true
     }
 
-    /// Affiche l'onglet des habitudes.
-    func showHabits() {
-        selectedTab = .habits
-    }
-
     func openHabit(id: UUID) {
         guard let habit = habit(with: id) else { return }
         open(habit: habit)

@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct CalendarDaySummary: Equatable {
     var expected: Int = 0
@@ -62,13 +62,15 @@ struct CalendarView: View {
 
             for snapshot in snapshots {
                 if engine.isDue(snapshot, on: day, now: model.now) {
-                    expected += snapshot.frequency.usesPeriodTarget
+                    expected +=
+                        snapshot.frequency.usesPeriodTarget
                         ? 1
                         : snapshot.clampedDailyTarget
                 }
                 let count = snapshot.completionCount(on: day)
                 if count > 0 {
-                    completed += snapshot.frequency.usesPeriodTarget
+                    completed +=
+                        snapshot.frequency.usesPeriodTarget
                         ? 1
                         : min(count, snapshot.clampedDailyTarget)
                 }
@@ -281,11 +283,13 @@ struct CalendarView: View {
     private func daySummaryCard(summary: CalendarDaySummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(summary.expected > 0
-                     ? "\(summary.completed) sur \(summary.expected) validée\(summary.completed > 1 ? "s" : "")"
-                     : "\(summary.completed) validation\(summary.completed > 1 ? "s" : "")")
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
+                Text(
+                    summary.expected > 0
+                        ? "\(summary.completed) sur \(summary.expected) validée\(summary.completed > 1 ? "s" : "")"
+                        : "\(summary.completed) validation\(summary.completed > 1 ? "s" : "")"
+                )
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
                 Spacer()
                 if summary.expected > 0 {
                     Text(AppFormatters.percentage(summary.fraction))
@@ -323,7 +327,9 @@ struct CalendarView: View {
                     Text(habit.scheduleDescription)
                     if habit.frequency.usesPeriodTarget {
                         Text("·")
-                        Text("\(habit.periodCompletionCount(containing: model.selectedDate, calendar: calendar))/\(habit.effectivePeriodTarget) \(habit.periodLabel)")
+                        Text(
+                            "\(habit.periodCompletionCount(containing: model.selectedDate, calendar: calendar))/\(habit.effectivePeriodTarget) \(habit.periodLabel)"
+                        )
                     } else if habit.clampedDailyTarget > 1 {
                         Text("·")
                         Text("\(habit.completionCount(on: model.selectedDate, calendar: calendar))/\(habit.clampedDailyTarget)")

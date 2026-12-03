@@ -41,7 +41,7 @@ struct YearReviewBuilder: Sendable {
         now: Date = .now
     ) -> YearReview? {
         guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)),
-              let interval = calendar.dateInterval(of: .year, for: start)
+            let interval = calendar.dateInterval(of: .year, for: start)
         else { return nil }
         let statistics = StatisticsCalculator(calendar: calendar)
         let engine = SchedulingEngine(calendar: calendar)
@@ -85,8 +85,8 @@ struct YearReviewBuilder: Sendable {
         var bestPercentage = -1
         for month in 1...12 {
             guard let monthStart = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
-                  monthStart <= now,
-                  let monthInterval = calendar.dateInterval(of: .month, for: monthStart)
+                monthStart <= now,
+                let monthInterval = calendar.dateInterval(of: .month, for: monthStart)
             else { continue }
             let progress = statistics.progress(for: habits, in: monthInterval, now: now)
             guard progress.expected >= 5 else { continue }
@@ -96,14 +96,16 @@ struct YearReviewBuilder: Sendable {
             }
         }
 
-        let top = habits
+        let top =
+            habits
             .map { YearReview.HabitTotal(id: $0.id, name: $0.name, completions: totals[$0.id] ?? 0) }
             .filter { $0.completions > 0 }
             .sorted { $0.completions > $1.completions }
 
         let yearLog = workoutLog.filter { interval.contains($0.day) }
         let byExercise = Dictionary(grouping: yearLog, by: \.exerciseName)
-        let favorite = byExercise
+        let favorite =
+            byExercise
             .map { (name: $0.key, total: $0.value.reduce(0) { $0 + $1.value }, kind: $0.value.first?.kind) }
             .max { $0.total < $1.total }
 
@@ -142,8 +144,8 @@ enum StreakRisk {
         let engine = SchedulingEngine(calendar: calendar)
         return habits.compactMap { habit in
             guard habit.frequency == .daily || habit.frequency == .specificDays,
-                  engine.isDue(habit, on: now, now: now),
-                  !habit.isCompleted(on: now, calendar: calendar)
+                engine.isDue(habit, on: now, now: now),
+                !habit.isCompleted(on: now, calendar: calendar)
             else { return nil }
             let streak = statistics.statistics(for: habit, now: now).currentStreak
             guard streak >= minimumStreak else { return nil }

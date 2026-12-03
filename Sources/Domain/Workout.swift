@@ -177,19 +177,22 @@ enum WorkoutParser {
     }
 
     static func parse(_ raw: String) -> WorkoutExercise? {
-        let text = raw
+        let text =
+            raw
             .replacingOccurrences(of: "×", with: "x")
             .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard !text.isEmpty else { return nil }
 
         // « max pompes », « pompes max », « gainage max », « 3x max pompes »
         if let m = match(#"^(?:(\d+)\s*x\s*)?max(?:imum)?\s+(?:de\s+|d')?(.+)$"#, text)
-            ?? match(#"^()(.+?)\s+(?:au\s+)?max(?:imum)?$"#, text) {
+            ?? match(#"^()(.+?)\s+(?:au\s+)?max(?:imum)?$"#, text)
+        {
             let exerciseName = name(m[1])
             let sets = Int(m[0]) ?? 1
             let holds = ["gainage", "planche", "chaise", "suspension", "pont"]
                 .contains { exerciseName.lowercased().contains($0) }
-            var exercise = holds
+            var exercise =
+                holds
                 ? WorkoutExercise.duration(60, exerciseName, sets: sets)
                 : WorkoutExercise.reps(20, exerciseName, sets: sets)
             exercise.isMax = true
@@ -233,14 +236,16 @@ enum WorkoutParser {
     /// avant chaque nombre qui commence un nouvel exercice
     /// (« 20 pompes 20 squats » → deux exercices).
     static func chunks(of text: String) -> [String] {
-        var normalized = text
+        var normalized =
+            text
             .replacingOccurrences(of: "×", with: "x")
             // « 1,5 min » : la virgule décimale n'est pas un séparateur.
             .replacingOccurrences(of: #"(\d),(\d)"#, with: "$1.$2", options: .regularExpression)
         for separator in [" puis ", " et ", " + ", "+"] {
             normalized = normalized.replacingOccurrences(of: separator, with: ",", options: .caseInsensitive)
         }
-        let coarse = normalized
+        let coarse =
+            normalized
             .components(separatedBy: CharacterSet(charactersIn: ",;\n•"))
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -449,7 +454,8 @@ enum WorkoutHistory {
         let grouped = Dictionary(grouping: entries.filter { $0.exerciseID == exerciseID }) {
             calendar.startOfDay(for: $0.day)
         }
-        return grouped
+        return
+            grouped
             .map { day, items in
                 WorkoutDayTotal(
                     day: day,
@@ -468,7 +474,8 @@ enum WorkoutHistory {
         calendar: Calendar = .habitFlow
     ) -> Int {
         let from = start.map { calendar.startOfDay(for: $0) }
-        return entries
+        return
+            entries
             .filter { $0.exerciseID == exerciseID && (from == nil || $0.day >= from!) }
             .map(\.value)
             .max() ?? 0

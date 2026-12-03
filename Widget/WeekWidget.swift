@@ -26,7 +26,8 @@ struct WeekWidgetProvider: TimelineProvider {
     ) {
         let snapshot = WidgetSnapshotStore.load() ?? .placeholder
         let entry = WeekWidgetEntry(date: .now, snapshot: snapshot)
-        let refresh = Calendar.current.date(byAdding: .minute, value: 30, to: .now)
+        let refresh =
+            Calendar.current.date(byAdding: .minute, value: 30, to: .now)
             ?? .now.addingTimeInterval(1_800)
         completion(Timeline(entries: [entry], policy: .after(refresh)))
     }

@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 import UIKit
 
 struct HabitEditorView: View {
@@ -469,7 +469,8 @@ struct HabitEditorView: View {
             }
 
             if (model.frequency == .daily || model.frequency == .specificDays),
-               !model.completionMode.hasSingleDailyValidation {
+                !model.completionMode.hasSingleDailyValidation
+            {
                 Stepper(
                     model.dailyTarget > 1
                         ? "\(model.dailyTarget) fois par jour"
@@ -655,7 +656,8 @@ struct HabitEditorView: View {
         Binding {
             model.reminderLeadMinutes > 0
         } set: { newValue in
-            model.reminderLeadMinutes = newValue
+            model.reminderLeadMinutes =
+                newValue
                 ? min(max(model.reminderLeadMinutes, 10), 120)
                 : 0
             Haptics.selection()
@@ -666,7 +668,8 @@ struct HabitEditorView: View {
         Binding {
             model.reminderRepeatMinutes > 0
         } set: { newValue in
-            model.reminderRepeatMinutes = newValue
+            model.reminderRepeatMinutes =
+                newValue
                 ? min(max(model.reminderRepeatMinutes, 15), 120)
                 : 0
             Haptics.selection()
@@ -949,7 +952,8 @@ private struct DeadlineGoalEditorView: View {
                         model.deadlineGoal = DeadlineGoal(kind: .completions, target: 20, start: start, deadline: deadline)
                     }
                 } footer: {
-                    Text("Par exemple « 20 séances d'ici un mois » ou « 50 pompes d'affilée d'ici l'été ». La progression s'affiche sur la fiche de l'habitude.")
+                    Text(
+                        "Par exemple « 20 séances d'ici un mois » ou « 50 pompes d'affilée d'ici l'été ». La progression s'affiche sur la fiche de l'habitude.")
                 }
             }
         }
@@ -961,7 +965,7 @@ private struct DeadlineGoalEditorView: View {
 
     private func targetLabel(_ goal: DeadlineGoal) -> String {
         guard goal.kind == .exerciseBest,
-              let exercise = exercises.first(where: { $0.id == goal.exerciseID })
+            let exercise = exercises.first(where: { $0.id == goal.exerciseID })
         else { return "Validations" }
         return exercise.kind == .reps ? "Répétitions d'affilée" : "Secondes tenues"
     }

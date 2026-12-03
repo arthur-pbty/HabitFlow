@@ -64,13 +64,15 @@ struct HabitRow: View {
                         .frame(width: 25, height: 25)
                         .animation(.snappy(duration: 0.25), value: quantityFraction)
                     } else {
-                        Image(systemName: habit.completionMode == .quit
-                            ? (isCompleted ? "checkmark.shield.fill" : "shield")
-                            : (isCompleted ? "checkmark.circle.fill" : "circle"))
-                            .font(.system(size: 27, weight: .regular))
-                            .foregroundStyle(isCompleted ? tint : Color.secondary.opacity(0.55))
-                            .contentTransition(.symbolEffect(.replace))
-                            .symbolEffect(.bounce, value: isCompleted)
+                        Image(
+                            systemName: habit.completionMode == .quit
+                                ? (isCompleted ? "checkmark.shield.fill" : "shield")
+                                : (isCompleted ? "checkmark.circle.fill" : "circle")
+                        )
+                        .font(.system(size: 27, weight: .regular))
+                        .foregroundStyle(isCompleted ? tint : Color.secondary.opacity(0.55))
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: isCompleted)
                     }
                 }
                 .frame(width: 44, height: 44)

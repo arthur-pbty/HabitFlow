@@ -7,7 +7,31 @@ import Foundation
 /// strictement privée à l'application.
 enum HabitFlowShared {
     /// Groupe d'applications déclaré dans les entitlements des deux cibles.
-    static let appGroupIdentifier = "group.fr.arthurp.habitflow"
+    static let declaredAppGroupIdentifier = "group.fr.arthurp.habitflow"
+
+    /// Groupe réellement accordé à l'app et au widget.
+    ///
+    /// SideStore (comme AltStore) rend chaque groupe unique en y ajoutant
+    /// l'identifiant de l'équipe qui signe, et inscrit le nom obtenu dans la
+    /// clé `ALTAppGroups` d'Info.plist, pour l'app comme pour l'extension.
+    /// Sans cette clé (Xcode, TestFlight), le nom déclaré est utilisé.
+    static let appGroupIdentifier: String = {
+        var bundles = [Bundle.main]
+        // Depuis le widget, l'app qui le contient est deux niveaux au-dessus :
+        // HabitFlow.app/PlugIns/HabitFlowWidget.appex.
+        if Bundle.main.bundleURL.pathExtension == "appex",
+            let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+        {
+            bundles.append(app)
+        }
+        for bundle in bundles {
+            guard let groups = bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
+                let group = groups.first(where: { $0.hasPrefix(declaredAppGroupIdentifier) }) ?? groups.first
+            else { continue }
+            return group
+        }
+        return declaredAppGroupIdentifier
+    }()
     /// Identifiant du widget « Aujourd'hui ».
     static let widgetKind = "HabitFlowTodayWidget"
     /// Identifiant du widget « Semaine ».
@@ -47,11 +71,23 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     var isTimer: Bool { mode == "timer" }
     var isWorkout: Bool { mode == "workout" }
     var isLimit: Bool { mode == "limit" }
+    var isQuit: Bool { mode == "quit" }
     /// Les instantanés d'avant 1.4.0 n'ont pas de mode : validation simple.
     var isSimple: Bool { mode == nil || mode == "simple" }
 
     /// Copie marquée comme validée ou non, utilisée pour l'affichage
     /// immédiat après un appui sur le widget.
+    /// État affiché juste après un appui, avant le rechargement du widget.
+    /// Il suit `WidgetActionPerformer` : une habitude simple bascule ; une
+    /// habitude « à arrêter » est validée et ne se décoche jamais depuis le
+    /// widget (un appui ne déclare pas de rechute) ; les autres modes
+    /// progressent d'un pas, l'état réel arrive au rechargement.
+    private var completedAfterTap: Bool {
+        if isSimple { return !isCompleted }
+        if isQuit { return true }
+        return isCompleted
+    }
+
     func toggled() -> WidgetHabitEntry {
         WidgetHabitEntry(
             id: id,
@@ -59,10 +95,7 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
             symbolName: symbolName,
             letterIcon: letterIcon,
             colorHex: colorHex,
-            // Seule une habitude simple bascule d'un appui ; les autres
-            // modes progressent (quantité, séance, minuteur) ou ne se
-            // décochent jamais depuis le widget (« à arrêter », « limite »).
-            isCompleted: isSimple ? !isCompleted : isCompleted,
+            isCompleted: completedAfterTap,
             detail: detail,
             mode: mode,
             progress: progress,

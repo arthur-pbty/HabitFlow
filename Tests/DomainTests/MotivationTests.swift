@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import HabitFlowDomain
 
 final class MotivationTests: XCTestCase {

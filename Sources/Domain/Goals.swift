@@ -111,7 +111,8 @@ enum ReminderTiming {
     ) -> (hour: Int, minute: Int)? {
         let recent = completionDates.sorted(by: >).prefix(sampleSize)
         guard recent.count >= minimumSamples else { return nil }
-        let minutes = recent
+        let minutes =
+            recent
             .map { date -> Int in
                 let parts = calendar.dateComponents([.hour, .minute], from: date)
                 return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
@@ -133,11 +134,12 @@ enum AutoBackupPolicy {
 
     static func isDue(lastBackup: Date?, now: Date, calendar: Calendar = .habitFlow) -> Bool {
         guard let lastBackup else { return true }
-        let days = calendar.dateComponents(
-            [.day],
-            from: calendar.startOfDay(for: lastBackup),
-            to: calendar.startOfDay(for: now)
-        ).day ?? 0
+        let days =
+            calendar.dateComponents(
+                [.day],
+                from: calendar.startOfDay(for: lastBackup),
+                to: calendar.startOfDay(for: now)
+            ).day ?? 0
         return days >= intervalDays
     }
 
@@ -152,7 +154,8 @@ enum AutoBackupPolicy {
     /// Anciennes sauvegardes automatiques à supprimer ; les fichiers
     /// manuels ne sont jamais touchés.
     static func filesToPrune(_ names: [String], keep: Int = keepCount) -> [String] {
-        let automatic = names
+        let automatic =
+            names
             .filter { $0.hasPrefix(filePrefix) && $0.hasSuffix(".json") }
             .sorted(by: >)
         return Array(automatic.dropFirst(max(keep, 0)))

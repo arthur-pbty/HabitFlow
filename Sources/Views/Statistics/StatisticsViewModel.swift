@@ -49,11 +49,13 @@ final class StatisticsViewModel {
         annual = ProgressSummary(completed: annualCompleted, expected: annualExpected)
 
         let annualWeekdays = calculator.weekdaySuccess(for: snapshots, days: 365, now: now)
-        bestWeekday = annualWeekdays
+        bestWeekday =
+            annualWeekdays
             .filter { $0.expected > 0 }
             .max { lhs, rhs in lhs.rate < rhs.rate }
 
-        habitRows = habits
+        habitRows =
+            habits
             .map { habit in
                 HabitStatRow(
                     id: habit.id,

@@ -5,6 +5,9 @@ Audit réalisé le 3 décembre 2026 sur la version 1.8.0 (build 9), commit
 priorité et le plan de refactorisation. L'avancement est suivi dans la
 section « Suivi » en fin de document.
 
+> Document de départ, conservé tel quel. Ce qui a été fait, vérifié ou
+> écarté est décrit dans `docs/AUDIT-RAPPORT.md`.
+
 ## 1. Cartographie
 
 ### Technologies

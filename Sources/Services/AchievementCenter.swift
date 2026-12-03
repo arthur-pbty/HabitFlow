@@ -77,6 +77,9 @@ final class AchievementCenter {
     }
 
     func reset() {
+        // Un calcul encore en cours porte sur les anciennes habitudes : son
+        // résultat réenregistrerait des badges effacés.
+        evaluationGeneration += 1
         defaults.removeObject(forKey: Self.unlockedKey)
         queue.removeAll()
         celebrating = nil

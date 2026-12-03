@@ -17,11 +17,13 @@ struct HabitIcon: View {
         Group {
             if let trimmedLetter {
                 Text(trimmedLetter)
-                    .font(.system(
-                        size: size * (trimmedLetter.count > 1 ? 0.34 : 0.44),
-                        weight: .bold,
-                        design: .rounded
-                    ))
+                    .font(
+                        .system(
+                            size: size * (trimmedLetter.count > 1 ? 0.34 : 0.44),
+                            weight: .bold,
+                            design: .rounded
+                        )
+                    )
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .foregroundStyle(color)

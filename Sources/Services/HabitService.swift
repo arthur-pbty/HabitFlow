@@ -268,8 +268,9 @@ struct HabitService {
         note: String,
         mood: JournalMood?
     ) throws {
-        guard let completion = journalCompletion(for: habit, on: date)
-            ?? latestCompletion(for: habit, on: date)
+        guard
+            let completion = journalCompletion(for: habit, on: date)
+                ?? latestCompletion(for: habit, on: date)
         else { return }
         completion.note = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_000))
         completion.mood = mood
@@ -358,19 +359,21 @@ struct HabitService {
             var log = habit.workoutLog
             for index in previous..<clamped {
                 let step = plan[index]
-                let target = step.exercise.kind == .reps
+                let target =
+                    step.exercise.kind == .reps
                     ? step.exercise.clampedReps
                     : step.exercise.clampedSeconds
                 let done = index == clamped - 1 ? (value ?? target) : target
                 guard done > 0, !WorkoutPlan.routineExtrasIDs.contains(step.exercise.id) else { continue }
-                log.append(WorkoutLogEntry(
-                    day: day,
-                    exerciseID: step.exercise.id,
-                    exerciseName: step.exercise.displayName,
-                    kind: step.exercise.kind,
-                    value: done,
-                    step: index
-                ))
+                log.append(
+                    WorkoutLogEntry(
+                        day: day,
+                        exerciseID: step.exercise.id,
+                        exerciseName: step.exercise.displayName,
+                        kind: step.exercise.kind,
+                        value: done,
+                        step: index
+                    ))
             }
             habit.workoutLog = log
         } else if clamped < previous {
@@ -514,9 +517,10 @@ struct HabitService {
             var day = max(created, earliest)
             while day <= today {
                 if !relapseDays.contains(day),
-                   !snapshot.completions.contains(day),
-                   engine.isDue(snapshot, on: day, now: now),
-                   addSimpleCompletion(for: habit, on: day) {
+                    !snapshot.completions.contains(day),
+                    engine.isDue(snapshot, on: day, now: now),
+                    addSimpleCompletion(for: habit, on: day)
+                {
                     changed = true
                 }
                 guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
@@ -668,7 +672,8 @@ struct HabitService {
         if habit.completionMode == .timer {
             habit.setTimerProgress(0, on: day, calendar: calendar)
             if let running = habit.timerRunningSince,
-               calendar.isDate(running, inSameDayAs: day) {
+                calendar.isDate(running, inSameDayAs: day)
+            {
                 habit.timerRunningSince = nil
             }
         }
@@ -680,7 +685,8 @@ struct HabitService {
             habit.setQuantity(habit.effectiveQuantityGoal + 1, on: day, calendar: calendar)
         }
         if habit.completionMode == .quit, !habit.hasRelapse(on: day, calendar: calendar) {
-            let instant = calendar.isDateInToday(day)
+            let instant =
+                calendar.isDateInToday(day)
                 ? Date.now
                 : calendar.date(byAdding: .hour, value: 12, to: day) ?? day
             habit.quitRelapses = habit.quitRelapses + [instant]
@@ -697,12 +703,14 @@ struct HabitService {
             return
         }
         let day = calendar.startOfDay(for: date)
-        guard let last = habit.completions
-            .filter({ interval.contains($0.day) && $0.day <= day })
-            .max(by: { lhs, rhs in
-                if lhs.day != rhs.day { return lhs.day < rhs.day }
-                return lhs.createdAt < rhs.createdAt
-            }) else { return }
+        guard
+            let last = habit.completions
+                .filter({ interval.contains($0.day) && $0.day <= day })
+                .max(by: { lhs, rhs in
+                    if lhs.day != rhs.day { return lhs.day < rhs.day }
+                    return lhs.createdAt < rhs.createdAt
+                })
+        else { return }
 
         if habit.completionMode == .timer {
             let completionDay = calendar.startOfDay(for: last.day)
@@ -713,7 +721,8 @@ struct HabitService {
                 calendar: calendar
             )
             if let running = habit.timerRunningSince,
-               calendar.isDate(running, inSameDayAs: completionDay) {
+                calendar.isDate(running, inSameDayAs: completionDay)
+            {
                 habit.timerRunningSince = nil
             }
         }

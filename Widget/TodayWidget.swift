@@ -27,7 +27,8 @@ struct TodayWidgetProvider: TimelineProvider {
     ) {
         let snapshot = WidgetSnapshotStore.load() ?? .placeholder
         let entry = TodayWidgetEntry(date: .now, snapshot: snapshot)
-        let refresh = Calendar.current.date(byAdding: .minute, value: 30, to: .now)
+        let refresh =
+            Calendar.current.date(byAdding: .minute, value: 30, to: .now)
             ?? .now.addingTimeInterval(1_800)
         completion(Timeline(entries: [entry], policy: .after(refresh)))
     }
@@ -85,7 +86,8 @@ struct TodayWidgetView: View {
         .containerBackground(for: .widget) {
             if family == .accessoryCircular
                 || family == .accessoryRectangular
-                || family == .accessoryInline {
+                || family == .accessoryInline
+            {
                 AccessoryWidgetBackground()
             } else {
                 Color(.systemBackground)
@@ -267,8 +269,8 @@ private struct HabitWidgetRow: View {
                     systemName: habit.isQuantity
                         ? "plus"
                         : habit.isWorkout
-                        ? "forward.fill"
-                        : ((habit.isRunning ?? false) ? "pause.fill" : "play.fill")
+                            ? "forward.fill"
+                            : ((habit.isRunning ?? false) ? "pause.fill" : "play.fill")
                 )
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(tint)

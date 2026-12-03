@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct HabitsView: View {
     @Environment(\.modelContext) private var context

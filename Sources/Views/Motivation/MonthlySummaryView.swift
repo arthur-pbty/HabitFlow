@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// Résumé d'un mois, prévisualisé puis partagé en image.
 struct MonthlySummaryView: View {

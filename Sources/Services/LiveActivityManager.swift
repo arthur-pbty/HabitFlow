@@ -111,7 +111,7 @@ enum WorkoutActivityManager {
     /// Crée ou met à jour l'activité de la séance.
     static func show(for habit: Habit, day: Date = .now, restEndsAt: Date? = nil) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled,
-              let state = state(for: habit, day: day, restEndsAt: restEndsAt)
+            let state = state(for: habit, day: day, restEndsAt: restEndsAt)
         else {
             end(habitID: habit.id)
             return

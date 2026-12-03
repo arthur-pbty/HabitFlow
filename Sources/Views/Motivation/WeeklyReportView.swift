@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// Bilan d'une semaine : réussite, évolution, journées parfaites et détail
 /// par habitude.

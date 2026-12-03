@@ -1,6 +1,6 @@
 import AudioToolbox
-import SwiftUI
 import SwiftData
+import SwiftUI
 import UIKit
 
 /// Séance guidée, plein écran : un exercice à la fois, un repos entre les
@@ -549,7 +549,8 @@ struct WorkoutSessionView: View {
         if exercise.isMaxEffort {
             return exercise.clampedSets > 1 ? "\(exercise.clampedSets) × max" : "max"
         }
-        let amount = exercise.kind == .reps
+        let amount =
+            exercise.kind == .reps
             ? "\(exercise.clampedReps) rép."
             : WorkoutExercise.durationLabel(exercise.clampedSeconds)
         return exercise.clampedSets > 1 ? "\(exercise.clampedSets) × \(amount)" : amount
@@ -561,7 +562,8 @@ struct WorkoutSessionView: View {
         stopwatchStart = nil
         stopwatchAccumulated = 0
         if let currentStep {
-            actualReps = currentStep.exercise.isMaxEffort
+            actualReps =
+                currentStep.exercise.isMaxEffort
                 ? record(for: currentStep.exercise)
                 : currentStep.exercise.clampedReps
         }

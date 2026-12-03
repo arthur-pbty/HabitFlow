@@ -1,8 +1,8 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
-import UIKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
@@ -20,17 +20,12 @@ struct SettingsView: View {
     @State private var autoBackupEnabled = AutoBackupService.isEnabled
     @State private var autoBackupFolder = AutoBackupService.externalFolderName
     @State private var lastAutoBackup = AutoBackupService.lastBackup
+    @State private var autoBackupFailure = AutoBackupService.lastFailure
     @State private var isPickingBackupFolder = false
     @State private var showingVacation = false
     @State private var vacationReturn = Calendar.habitFlow.date(byAdding: .day, value: 7, to: .now) ?? .now
     @State private var currentIcon = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
     @Query private var allHabits: [Habit]
-
-    private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.8.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "9"
-        return "\(version) (\(build))"
-    }
 
     var body: some View {
         Form {
@@ -125,7 +120,9 @@ struct SettingsView: View {
             case .notificationPrimer:
                 Alert(
                     title: Text("Activer les notifications ?"),
-                    message: Text("HabitFlow utilise des rappels locaux pour vous aider à tenir vos habitudes. Aucune donnée n'est envoyée sur Internet. Vous pouvez choisir l'heure de chaque rappel dans la fiche d'une habitude."),
+                    message: Text(
+                        "HabitFlow utilise des rappels locaux pour vous aider à tenir vos habitudes. Aucune donnée n'est envoyée sur Internet. Vous pouvez choisir l'heure de chaque rappel dans la fiche d'une habitude."
+                    ),
                     primaryButton: .default(Text("Continuer")) {
                         requestNotifications()
                     },
@@ -516,6 +513,11 @@ struct SettingsView: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    if autoBackupEnabled, let autoBackupFailure {
+                        Text("Échec : \(autoBackupFailure)")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
 
@@ -538,12 +540,24 @@ struct SettingsView: View {
                     chooseBackupFolder(result)
                 }
 
+                if autoBackupFolder != nil {
+                    // Les sauvegardes déjà copiées restent dans le dossier.
+                    Button("Ne plus copier dans ce dossier") {
+                        AutoBackupService.clearExternalFolder()
+                        autoBackupFolder = nil
+                        autoBackupFailure = AutoBackupService.lastFailure
+                        Haptics.selection()
+                    }
+                }
+
                 Button("Sauvegarder maintenant") {
                     runAutoBackupNow()
                 }
             }
         } footer: {
-            Text("Une copie est rangée dans Fichiers > HabitFlow > Sauvegardes. Choisissez aussi un dossier « Sur mon iPhone » : il est conservé même si l'app est supprimée. Les 5 dernières sauvegardes sont gardées.")
+            Text(
+                "Une copie est rangée dans Fichiers > HabitFlow > Sauvegardes. Choisissez aussi un dossier « Sur mon iPhone » : il est conservé même si l'app est supprimée. Les 5 dernières sauvegardes sont gardées."
+            )
         }
     }
 
@@ -556,6 +570,7 @@ struct SettingsView: View {
             if enabled {
                 AutoBackupService.runIfDue(context: context, preferences: preferences)
                 lastAutoBackup = AutoBackupService.lastBackup
+                autoBackupFailure = AutoBackupService.lastFailure
             }
             Haptics.selection()
         }
@@ -582,8 +597,15 @@ struct SettingsView: View {
         do {
             try AutoBackupService.backupNow(context: context, preferences: preferences)
             lastAutoBackup = AutoBackupService.lastBackup
-            Haptics.success()
+            autoBackupFailure = AutoBackupService.lastFailure
+            // Copie locale écrite, mais la copie hors de l'app a échoué.
+            if autoBackupFailure == nil {
+                Haptics.success()
+            } else {
+                Haptics.warning()
+            }
         } catch {
+            autoBackupFailure = AutoBackupService.lastFailure
             Haptics.warning()
             activeAlert = .error(error.localizedDescription)
         }
@@ -615,7 +637,9 @@ struct SettingsView: View {
         } header: {
             Text("Sauvegarde et données")
         } footer: {
-            Text("La sauvegarde est un fichier JSON local contenant vos habitudes, votre historique et vos préférences. Conservez-la avant de réinstaller l'application ou de renouveler sa signature. La réinitialisation efface les habitudes et l'historique ; la suppression totale efface également vos préférences et vos rappels.")
+            Text(
+                "La sauvegarde est un fichier JSON local contenant vos habitudes, votre historique et vos préférences. Conservez-la avant de réinstaller l'application ou de renouveler sa signature. La réinitialisation efface les habitudes et l'historique ; la suppression totale efface également vos préférences et vos rappels."
+            )
         }
     }
 
@@ -741,13 +765,14 @@ struct SettingsView: View {
             }
             .padding(.vertical, 2)
 
-            LabeledContent("Version", value: appVersion)
+            LabeledContent("Version", value: AppInfo.versionDescription)
             LabeledContent("Langue", value: "Français")
             LabeledContent("Confidentialité", value: "Locale")
         } header: {
             Text("À propos")
         } footer: {
-            Text("Toutes vos données restent sur cet iPhone. HabitFlow ne crée aucun compte, n'utilise aucun serveur et ne nécessite aucune connexion Internet.")
+            Text(
+                "Toutes vos données restent sur cet iPhone. HabitFlow ne crée aucun compte, n'utilise aucun serveur et ne nécessite aucune connexion Internet.")
         }
     }
 }

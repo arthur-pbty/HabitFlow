@@ -43,7 +43,6 @@ final class NotificationService {
         static let workout = "habitflow.category.workout"
     }
 
-
     /// Enregistre les catégories d'actions proposées sur les notifications.
     /// À appeler au lancement, avant toute programmation.
     static func registerCategories() {
@@ -154,60 +153,96 @@ final class NotificationService {
     // MARK: - Programmation
 
     func schedule(for habit: Habit) async {
-        await removeScheduled(for: habit.id)
+        await exclusively {
+            await removeScheduled(for: habit.id)
 
-        guard habit.reminderEnabled, !habit.isPaused else { return }
+            guard habit.reminderEnabled, !habit.isPaused else { return }
 
-        let status = await authorizationStatus()
-        guard status == .authorized || status == .provisional || status == .ephemeral else {
-            return
-        }
+            let status = await authorizationStatus()
+            guard status == .authorized || status == .provisional || status == .ephemeral else {
+                return
+            }
 
-        let requests = makeRequests(
-            for: habit,
-            now: .now,
-            limit: perHabitBudget
-        )
-        for request in requests {
-            await add(request)
+            let requests = makeRequests(
+                for: habit,
+                now: .now,
+                limit: perHabitBudget
+            )
+            for request in requests {
+                await add(request)
+            }
         }
     }
 
     func cancel(for habitID: UUID) {
-        Task { await removeScheduled(for: habitID) }
+        Task { await exclusively { await removeScheduled(for: habitID) } }
     }
 
     func cancelAll() async {
-        await removeAllSchedules()
+        await exclusively { await removeAllSchedules() }
     }
 
     /// Réaligne les notifications planifiées sur l'état réel des habitudes.
     /// Appelé au lancement et au retour au premier plan, sans jamais demander
     /// d'autorisation.
     func reconcile(habits: [Habit]) async {
-        await removeAllSchedules()
+        await exclusively {
+            await removeAllSchedules()
 
-        let status = await authorizationStatus()
-        let authorized = status == .authorized || status == .provisional || status == .ephemeral
-        guard authorized else { return }
+            let status = await authorizationStatus()
+            let authorized = status == .authorized || status == .provisional || status == .ephemeral
+            guard authorized else { return }
 
-        let active = habits.filter { $0.reminderEnabled && !$0.isPaused }
-        guard !active.isEmpty else { return }
+            let active = habits.filter { $0.reminderEnabled && !$0.isPaused }
+            guard !active.isEmpty else { return }
 
-        var remaining = globalBudget
-        for (index, habit) in active.enumerated() {
-            guard remaining > 0 else { break }
-            let remainingHabits = active.count - index
-            let limit = min(
-                perHabitBudget,
-                max(8, remaining / max(remainingHabits, 1))
-            )
-            let requests = makeRequests(for: habit, now: .now, limit: limit)
-            for request in requests {
+            var remaining = globalBudget
+            for (index, habit) in active.enumerated() {
                 guard remaining > 0 else { break }
-                await add(request)
-                remaining -= 1
+                let remainingHabits = active.count - index
+                let limit = min(
+                    perHabitBudget,
+                    max(8, remaining / max(remainingHabits, 1))
+                )
+                let requests = makeRequests(for: habit, now: .now, limit: limit)
+                for request in requests {
+                    guard remaining > 0 else { break }
+                    await add(request)
+                    remaining -= 1
+                }
             }
+        }
+    }
+
+    // MARK: - File d'attente
+
+    /// Une passe de programmation est en cours.
+    private var isBusy = false
+    /// Passes en attente, reprises dans l'ordre d'arrivée.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Exécute une passe (suppression puis ajout de rappels) après la
+    /// précédente.
+    ///
+    /// Le service est isolé au MainActor, mais chaque `await` laisse une autre
+    /// passe démarrer : la suppression globale de `reconcile` pouvait alors
+    /// effacer des rappels qu'une autre passe venait d'ajouter, et une passe
+    /// calculée avant une validation pouvait reprogrammer un rappel pour une
+    /// journée déjà faite. Les habitudes étant lues au moment où la passe
+    /// s'exécute, une passe en attente part de l'état le plus récent.
+    private func exclusively(_ operation: () async -> Void) async {
+        if isBusy {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                waiters.append(continuation)
+            }
+        } else {
+            isBusy = true
+        }
+        await operation()
+        if waiters.isEmpty {
+            isBusy = false
+        } else {
+            waiters.removeFirst().resume()
         }
     }
 
@@ -237,17 +272,20 @@ final class NotificationService {
             guard !habit.isExcluded(on: day, calendar: calendar) else { continue }
             guard !habit.isTargetReached(on: day, calendar: calendar) else { continue }
 
-            guard let mainDate = calendar.date(
-                byAdding: .minute,
-                value: mainMinutes,
-                to: day
-            ) else { continue }
+            guard
+                let mainDate = calendar.date(
+                    byAdding: .minute,
+                    value: mainMinutes,
+                    to: day
+                )
+            else { continue }
 
             if leadMinutes > 0 {
-                core.append(Candidate(
-                    date: mainDate.addingTimeInterval(Double(-leadMinutes * 60)),
-                    kind: "lead"
-                ))
+                core.append(
+                    Candidate(
+                        date: mainDate.addingTimeInterval(Double(-leadMinutes * 60)),
+                        kind: "lead"
+                    ))
             }
             core.append(Candidate(date: mainDate, kind: "main"))
 
@@ -265,7 +303,8 @@ final class NotificationService {
         }
 
         let threshold = now.addingTimeInterval(60)
-        let ordered = core.filter { $0.date > threshold }
+        let ordered =
+            core.filter { $0.date > threshold }
             + repeats.filter { $0.date > threshold }
         let selected = ordered.prefix(limit)
 
@@ -293,9 +332,10 @@ final class NotificationService {
         case .daily, .weekly, .everyNWeeks, .monthly:
             return true
         case .specificDays:
-            let weekday = Weekday(
-                rawValue: calendar.component(.weekday, from: date)
-            ) ?? .monday
+            let weekday =
+                Weekday(
+                    rawValue: calendar.component(.weekday, from: date)
+                ) ?? .monday
             return habit.weekdays.contains(weekday)
         }
     }
@@ -395,13 +435,13 @@ final class NotificationService {
         let today = calendar.startOfDay(for: now)
         for (offset, identifier) in Self.streakRiskIdentifiers.enumerated() {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today),
-                  let fire = calendar.date(
-                      bySettingHour: StreakRisk.defaultHour,
-                      minute: StreakRisk.defaultMinute,
-                      second: 0,
-                      of: day
-                  ),
-                  fire > now
+                let fire = calendar.date(
+                    bySettingHour: StreakRisk.defaultHour,
+                    minute: StreakRisk.defaultMinute,
+                    second: 0,
+                    of: day
+                ),
+                fire > now
             else { continue }
             let items = StreakRisk.atRisk(snapshots, now: fire, calendar: calendar)
             guard let body = StreakRisk.message(for: items) else { continue }

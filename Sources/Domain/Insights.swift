@@ -58,7 +58,7 @@ struct InsightsEngine: Sendable {
     func trend(habits: [HabitSnapshot], now: Date) -> Insight? {
         let today = calendar.startOfDay(for: now)
         guard let recentStart = calendar.date(byAdding: .day, value: -28, to: today),
-              let previousStart = calendar.date(byAdding: .day, value: -56, to: today)
+            let previousStart = calendar.date(byAdding: .day, value: -56, to: today)
         else { return nil }
         let statistics = StatisticsCalculator(calendar: calendar)
         let recent = statistics.progress(for: habits, in: DateInterval(start: recentStart, end: today), now: now)
@@ -67,8 +67,12 @@ struct InsightsEngine: Sendable {
         let delta = recent.percentage - previous.percentage
         guard abs(delta) >= 10 else { return nil }
         return delta > 0
-            ? Insight(id: "trend.up", symbolName: "arrow.up.right", text: "En progrès : \(recent.percentage) % de réussite sur 4 semaines, +\(delta) points par rapport aux 4 précédentes.")
-            : Insight(id: "trend.down", symbolName: "arrow.down.right", text: "Petit creux : \(recent.percentage) % sur 4 semaines, \(delta) points par rapport aux 4 précédentes.")
+            ? Insight(
+                id: "trend.up", symbolName: "arrow.up.right",
+                text: "En progrès : \(recent.percentage) % de réussite sur 4 semaines, +\(delta) points par rapport aux 4 précédentes.")
+            : Insight(
+                id: "trend.down", symbolName: "arrow.down.right",
+                text: "Petit creux : \(recent.percentage) % sur 4 semaines, \(delta) points par rapport aux 4 précédentes.")
     }
 
     func timeOfDay(_ times: [Date], now: Date) -> Insight? {
@@ -115,7 +119,8 @@ struct InsightsEngine: Sendable {
             }
         }
         guard let best else { return nil }
-        let text = best.week > best.weekend
+        let text =
+            best.week > best.weekend
             ? "« \(best.name) » flanche le week-end : \(best.weekend) % contre \(best.week) % en semaine."
             : "« \(best.name) » marche mieux le week-end : \(best.weekend) % contre \(best.week) % en semaine."
         return Insight(id: "weekend", symbolName: "calendar.badge.exclamationmark", text: text)
@@ -138,11 +143,11 @@ struct InsightsEngine: Sendable {
             return (weekday, Int((Double(done[weekday, default: 0]) / Double(count) * 100).rounded()))
         }
         guard rates.count >= 5,
-              let top = rates.max(by: { $0.1 < $1.1 }),
-              let low = rates.min(by: { $0.1 < $1.1 }),
-              top.1 - low.1 >= 20,
-              let topDay = Weekday(rawValue: top.0),
-              let lowDay = Weekday(rawValue: low.0)
+            let top = rates.max(by: { $0.1 < $1.1 }),
+            let low = rates.min(by: { $0.1 < $1.1 }),
+            top.1 - low.1 >= 20,
+            let topDay = Weekday(rawValue: top.0),
+            let lowDay = Weekday(rawValue: low.0)
         else { return nil }
         return Insight(
             id: "weekday",

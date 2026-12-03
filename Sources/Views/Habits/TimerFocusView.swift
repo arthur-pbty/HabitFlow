@@ -1,6 +1,6 @@
 import AudioToolbox
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// Minuteur immersif en plein écran : grand anneau, commandes simples et
 /// écran maintenu allumé pendant la session.

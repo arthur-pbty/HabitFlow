@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import HabitFlowDomain
 
 final class ProgressionTests: XCTestCase {
@@ -144,8 +145,9 @@ final class ProgressionTests: XCTestCase {
         let created = calendar.date(byAdding: .day, value: -10, to: today)!
         let atRisk = HabitSnapshot(id: UUID(), name: "Sport", createdAt: created, frequency: .daily, completions: lastDays)
         let done = HabitSnapshot(id: UUID(), name: "Eau", createdAt: created, frequency: .daily, completions: lastDays.union([today]))
-        let young = HabitSnapshot(id: UUID(), name: "Lecture", createdAt: created, frequency: .daily,
-                                  completions: [calendar.date(byAdding: .day, value: -1, to: today)!])
+        let young = HabitSnapshot(
+            id: UUID(), name: "Lecture", createdAt: created, frequency: .daily,
+            completions: [calendar.date(byAdding: .day, value: -1, to: today)!])
         let items = StreakRisk.atRisk([atRisk, done, young], now: now, calendar: calendar)
         XCTAssertEqual(items.map(\.name), ["Sport"])
         XCTAssertEqual(items.first?.streak, 4)

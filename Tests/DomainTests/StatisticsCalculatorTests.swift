@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import HabitFlowDomain
 
 final class StatisticsCalculatorTests: XCTestCase {
@@ -668,7 +669,8 @@ final class StatisticsCalculatorTests: XCTestCase {
         )
         let now = noons(2026, 6, 8)
         let weekdays = calculator().weekdaySuccess(for: [habit], days: 365, now: now)
-        let best = weekdays
+        let best =
+            weekdays
             .filter { $0.expected > 0 }
             .max { $0.rate < $1.rate }
 

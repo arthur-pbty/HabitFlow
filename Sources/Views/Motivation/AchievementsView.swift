@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// Tous les badges, débloqués ou non, avec la progression vers chacun.
 struct AchievementsView: View {

@@ -10,7 +10,7 @@ enum WidgetActionPerformer {
             predicate: #Predicate { $0.id == habitID }
         )
         guard let habit = try? context.fetch(descriptor).first,
-              !habit.isPaused
+            !habit.isPaused
         else { return }
 
         let service = HabitService(context: context)

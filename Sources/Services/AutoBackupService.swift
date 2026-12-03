@@ -9,9 +9,15 @@ import SwiftData
 ///   qui survit à une suppression de l'app ou à une signature expirée.
 enum AutoBackupError: LocalizedError {
     case storeUnavailable
+    case externalFolderUnavailable
 
     var errorDescription: String? {
-        "Vos données n'ont pas pu être ouvertes. Pour ne rien écraser, aucune sauvegarde n'est écrite ni restaurée pendant cette session : fermez complètement l'app puis rouvrez-la."
+        switch self {
+        case .storeUnavailable:
+            "Vos données n'ont pas pu être ouvertes. Pour ne rien écraser, aucune sauvegarde n'est écrite ni restaurée pendant cette session : fermez complètement l'app puis rouvrez-la."
+        case .externalFolderUnavailable:
+            "Le dossier choisi pour la copie hors de l'app n'est plus accessible. Choisissez-le à nouveau."
+        }
     }
 }
 
@@ -20,6 +26,7 @@ enum AutoBackupService {
     private static let enabledKey = "habitflow.autoBackup.enabled"
     private static let lastKey = "habitflow.autoBackup.last"
     private static let bookmarkKey = "habitflow.autoBackup.folderBookmark"
+    private static let failureKey = "habitflow.autoBackup.lastFailure"
     private static let localFolderName = "Sauvegardes"
 
     private static var defaults: UserDefaults { .standard }
@@ -31,6 +38,12 @@ enum AutoBackupService {
 
     static var lastBackup: Date? {
         defaults.object(forKey: lastKey) as? Date
+    }
+
+    /// Motif du dernier échec, total ou partiel (copie hors de l'app),
+    /// affiché dans les réglages. Effacé par une sauvegarde complète.
+    static var lastFailure: String? {
+        defaults.string(forKey: failureKey)
     }
 
     /// Nom du dossier externe choisi, s'il est encore accessible.
@@ -49,6 +62,7 @@ enum AutoBackupService {
 
     static func clearExternalFolder() {
         defaults.removeObject(forKey: bookmarkKey)
+        defaults.removeObject(forKey: failureKey)
     }
 
     private static func resolveExternalFolder() -> URL? {
@@ -68,10 +82,15 @@ enum AutoBackupService {
     /// Lance la sauvegarde si elle est activée et qu'une semaine est passée.
     static func runIfDue(context: ModelContext, preferences: PreferencesStore, now: Date = .now) {
         guard isEnabled,
-              !AppEnvironment.shared.isUsingFallbackStore,
-              AutoBackupPolicy.isDue(lastBackup: lastBackup, now: now)
+            !AppEnvironment.shared.isUsingFallbackStore,
+            AutoBackupPolicy.isDue(lastBackup: lastBackup, now: now)
         else { return }
-        try? backupNow(context: context, preferences: preferences, now: now)
+        do {
+            try backupNow(context: context, preferences: preferences, now: now)
+        } catch {
+            // Motif mémorisé par `backupNow` et affiché dans les réglages ;
+            // la sauvegarde est retentée au prochain retour dans l'app.
+        }
     }
 
     /// Écrit la sauvegarde dans toutes les destinations disponibles.
@@ -107,8 +126,18 @@ enum AutoBackupService {
             } catch {
                 lastError = error
             }
+        } else if defaults.data(forKey: bookmarkKey) != nil {
+            // Dossier choisi puis déplacé, supprimé ou hors de portée.
+            lastError = AutoBackupError.externalFolderUnavailable
         }
 
+        // Un échec partiel compte aussi : la copie hors de l'app est celle
+        // qui survit à une suppression de l'app.
+        if let lastError {
+            defaults.set(lastError.localizedDescription, forKey: failureKey)
+        } else {
+            defaults.removeObject(forKey: failureKey)
+        }
         if written > 0 {
             defaults.set(now, forKey: lastKey)
         } else if let lastError {

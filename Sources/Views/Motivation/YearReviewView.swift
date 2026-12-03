@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// « Ton année » : récapitulatif annuel en cartes, partageable en image.
 struct YearReviewView: View {
@@ -147,7 +147,8 @@ struct YearReviewCard: View {
                         line("star.fill", "Habitude phare : \(top.name) (\(top.completions)×)")
                     }
                     if let exercise = review.favoriteExercise {
-                        let total = review.favoriteExerciseKind == .duration
+                        let total =
+                            review.favoriteExerciseKind == .duration
                             ? WorkoutExercise.durationLabel(review.favoriteExerciseTotal)
                             : "\(review.favoriteExerciseTotal) rép."
                         line("figure.strengthtraining.traditional", "\(exercise) : \(total) au total")

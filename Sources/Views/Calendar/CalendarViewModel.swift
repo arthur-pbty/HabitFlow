@@ -64,7 +64,7 @@ final class CalendarViewModel {
 
     func moveMonth(by value: Int) {
         guard let target = calendar.date(byAdding: .month, value: value, to: displayedMonth),
-              let interval = calendar.dateInterval(of: .month, for: target)
+            let interval = calendar.dateInterval(of: .month, for: target)
         else { return }
         let newMonth = calendar.startOfDay(for: interval.start)
         displayedMonth = newMonth

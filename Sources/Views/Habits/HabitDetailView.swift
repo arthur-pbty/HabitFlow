@@ -1,6 +1,6 @@
 import Charts
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct HabitDetailView: View {
     @Environment(\.modelContext) private var context
@@ -108,9 +108,11 @@ struct HabitDetailView: View {
         let grouped = Dictionary(grouping: recentCompletions) {
             calendar.startOfDay(for: $0.day)
         }
-        return grouped
+        return
+            grouped
             .map { day, completions in
-                let journal = completions
+                let journal =
+                    completions
                     .filter(\.hasJournalEntry)
                     .max { $0.createdAt < $1.createdAt }
                 return DayHistory(
@@ -173,9 +175,12 @@ struct HabitDetailView: View {
         .fullScreenCover(isPresented: $showingTimerFocus) {
             TimerFocusView(habit: habit)
         }
-        .fullScreenCover(isPresented: $showingWorkout, onDismiss: {
-            now = .now
-        }) {
+        .fullScreenCover(
+            isPresented: $showingWorkout,
+            onDismiss: {
+                now = .now
+            }
+        ) {
             WorkoutSessionView(habit: habit)
         }
         .sheet(item: $journalTarget) { target in
@@ -717,9 +722,10 @@ struct HabitDetailView: View {
     @ViewBuilder
     private var freezeSection: some View {
         if !habit.isPaused,
-           !habit.frequency.usesPeriodTarget,
-           freezePolicy.perMonth > 0,
-           let day = freezableDays.first {
+            !habit.frequency.usesPeriodTarget,
+            freezePolicy.perMonth > 0,
+            let day = freezableDays.first
+        {
             HStack(spacing: 10) {
                 Image(systemName: "snowflake")
                     .foregroundStyle(.cyan)
@@ -994,19 +1000,6 @@ struct HabitDetailView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func pluralized(_ value: Int, unit: StreakUnit) -> String {
-        switch unit {
-        case .days:
-            return value > 1 ? "jours consécutifs" : "jour consécutif"
-        case .weeks:
-            return value > 1 ? "semaines consécutives" : "semaine consécutive"
-        case .months:
-            return value > 1 ? "mois consécutifs" : "mois consécutif"
-        case .cycles:
-            return value > 1 ? "cycles consécutifs" : "cycle consécutif"
-        }
-    }
-
     private var periodLabel: String {
         switch habit.frequency {
         case .weekly:
@@ -1170,53 +1163,53 @@ struct HabitDetailView: View {
                         Button {
                             journalTarget = JournalTarget(day: entry.day)
                         } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
-                            if let mood = entry.mood {
-                                Text(mood.emoji)
-                            } else {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(tint)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 10) {
+                                    if let mood = entry.mood {
+                                        Text(mood.emoji)
+                                    } else {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(tint)
+                                    }
+                                    Text(AppFormatters.relativeDay(entry.day, calendar: calendar, now: now))
+                                        .font(.subheadline)
+                                    Spacer(minLength: 8)
+                                    if entry.count > 1 {
+                                        Text("×\(entry.count)")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(tint)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(tint.opacity(0.12), in: Capsule())
+                                    }
+                                    if entry.durationSeconds > 0 {
+                                        Text(AppFormatters.compactDuration(seconds: entry.durationSeconds))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
+                                    if entry.quantity > 0 {
+                                        Text("\(entry.quantity) \(habit.displayQuantityUnit)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                    }
+                                    Text(AppFormatters.shortDate(entry.day))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !entry.note.isEmpty {
+                                    Text(entry.note)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                        .padding(.leading, 30)
+                                }
                             }
-                            Text(AppFormatters.relativeDay(entry.day, calendar: calendar, now: now))
-                                .font(.subheadline)
-                            Spacer(minLength: 8)
-                            if entry.count > 1 {
-                                Text("×\(entry.count)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(tint)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(tint.opacity(0.12), in: Capsule())
-                            }
-                            if entry.durationSeconds > 0 {
-                                Text(AppFormatters.compactDuration(seconds: entry.durationSeconds))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                            if entry.quantity > 0 {
-                                Text("\(entry.quantity) \(habit.displayQuantityUnit)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                            }
-                            Text(AppFormatters.shortDate(entry.day))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if !entry.note.isEmpty {
-                            Text(entry.note)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.leading, 30)
-                        }
-                        }
-                        .padding(.vertical, 10)
-                        .contentShape(Rectangle())
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Ouvre la note de cette journée")

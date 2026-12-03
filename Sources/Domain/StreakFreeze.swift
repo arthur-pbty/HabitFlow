@@ -43,7 +43,7 @@ struct StreakFreezePolicy: Sendable {
         let today = calendar.startOfDay(for: now)
         guard target < today else { return false }
         guard let oldest = calendar.date(byAdding: .day, value: -Self.lookbackDays, to: today),
-              target >= oldest
+            target >= oldest
         else { return false }
         guard !frozenDays.contains(target) else { return false }
         guard habit.frequency.usesPeriodTarget == false else { return false }

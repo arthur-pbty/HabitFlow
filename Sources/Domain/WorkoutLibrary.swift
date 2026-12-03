@@ -130,7 +130,8 @@ enum WorkoutLibrary {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let tip = tips[key] { return tip }
         // « Pompes larges » → conseil des pompes.
-        return tips
+        return
+            tips
             .filter { key.hasPrefix($0.key) }
             .max { $0.key.count < $1.key.count }?
             .value

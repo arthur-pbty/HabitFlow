@@ -39,14 +39,15 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) async {
         let userInfo = response.notification.request.content.userInfo
         if let route = userInfo[WeeklyReportNotification.routeKey] as? String,
-           route == WeeklyReportNotification.route {
+            route == WeeklyReportNotification.route
+        {
             await MainActor.run {
                 AppRouter.shared.showWeeklyReport()
             }
             return
         }
         guard let raw = userInfo["habitID"] as? String,
-              let habitID = UUID(uuidString: raw)
+            let habitID = UUID(uuidString: raw)
         else { return }
 
         await NotificationActionHandler.handle(

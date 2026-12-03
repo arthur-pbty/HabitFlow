@@ -19,8 +19,8 @@ struct NextHabitControlProvider: ControlValueProvider {
 
     func currentValue() async throws -> NextHabitControlValue {
         guard let snapshot = WidgetSnapshotStore.load(),
-              Calendar.current.isDateInToday(snapshot.day),
-              let next = snapshot.habits.first(where: { !$0.isCompleted && $0.mode != "quit" })
+            Calendar.current.isDateInToday(snapshot.day),
+            let next = snapshot.habits.first(where: { !$0.isCompleted && $0.mode != "quit" })
         else { return .none }
         return NextHabitControlValue(id: next.id, name: next.name, symbolName: next.symbolName)
     }

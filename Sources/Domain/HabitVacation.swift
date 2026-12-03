@@ -32,10 +32,6 @@ struct HabitVacation: Identifiable, Codable, Hashable, Sendable {
         day >= start && day <= end
     }
 
-    func intersects(_ interval: DateInterval) -> Bool {
-        start < interval.end && end >= interval.start
-    }
-
     var dayCount: Int {
         let days = Calendar.habitFlow.dateComponents([.day], from: start, to: end).day ?? 0
         return max(1, days + 1)

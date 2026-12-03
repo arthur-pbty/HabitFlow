@@ -34,9 +34,9 @@ struct OpenWorkoutControlIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if WIDGET_EXTENSION
-        WorkoutLaunchRequest.post()
+            WorkoutLaunchRequest.post()
         #else
-        WidgetActionPerformer.startNextWorkout()
+            WidgetActionPerformer.startNextWorkout()
         #endif
         return .result()
     }

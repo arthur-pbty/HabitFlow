@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 /// Note et humeur associées à la validation d'une journée.
 struct JournalEditorView: View {
@@ -99,7 +99,8 @@ struct JournalEditorView: View {
 
     private func load() {
         let service = HabitService(context: context)
-        let entry = service.journalCompletion(for: habit, on: day)
+        let entry =
+            service.journalCompletion(for: habit, on: day)
             ?? service.latestCompletion(for: habit, on: day)
         note = entry?.note ?? ""
         mood = entry?.mood

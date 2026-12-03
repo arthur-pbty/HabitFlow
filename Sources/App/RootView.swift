@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
@@ -88,9 +88,12 @@ struct RootView: View {
         .sheet(isPresented: $router.isShowingWeeklyReport) {
             WeeklyReportView()
         }
-        .sheet(item: $achievements.celebrating, onDismiss: {
-            achievements.dismissCurrent()
-        }) { achievement in
+        .sheet(
+            item: $achievements.celebrating,
+            onDismiss: {
+                achievements.dismissCurrent()
+            }
+        ) { achievement in
             AchievementUnlockedView(achievement: achievement)
         }
     }
@@ -150,9 +153,11 @@ struct RootView: View {
 private struct FallbackStoreBanner: View {
     var body: some View {
         Label {
-            Text("Vos données n'ont pas pu être ouvertes. Rien de ce que vous faites maintenant ne sera conservé. Fermez complètement l'app puis rouvrez-la. Ne la supprimez pas : vos sauvegardes restent dans Fichiers > HabitFlow > Sauvegardes.")
-                .font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Vos données n'ont pas pu être ouvertes. Rien de ce que vous faites maintenant ne sera conservé. Fermez complètement l'app puis rouvrez-la. Ne la supprimez pas : vos données d'origine sont toujours sur l'appareil."
+            )
+            .font(.footnote)
+            .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)

@@ -364,13 +364,14 @@ extension Habit {
     var workoutRoutines: [WorkoutRoutine] {
         get {
             if let workoutRoutinesData,
-               let routines = try? JSONDecoder().decode([WorkoutRoutine].self, from: workoutRoutinesData),
-               !routines.isEmpty {
+                let routines = try? JSONDecoder().decode([WorkoutRoutine].self, from: workoutRoutinesData),
+                !routines.isEmpty
+            {
                 return routines
             }
             guard let workoutExercisesData,
-                  let exercises = try? JSONDecoder().decode([WorkoutExercise].self, from: workoutExercisesData),
-                  !exercises.isEmpty
+                let exercises = try? JSONDecoder().decode([WorkoutExercise].self, from: workoutExercisesData),
+                !exercises.isEmpty
             else { return [] }
             return [WorkoutRoutine(id: id, name: WorkoutRoutine.defaultName(at: 0), exercises: exercises)]
         }
@@ -407,7 +408,8 @@ extension Habit {
     var workoutExercises: [WorkoutExercise] {
         get { workoutExercises(on: .now) }
         set {
-            workoutRoutines = newValue.isEmpty
+            workoutRoutines =
+                newValue.isEmpty
                 ? []
                 : [WorkoutRoutine(id: id, name: WorkoutRoutine.defaultName(at: 0), exercises: newValue)]
         }
@@ -474,7 +476,7 @@ extension Habit {
     var workoutLog: [WorkoutLogEntry] {
         get {
             guard let workoutLogData,
-                  let entries = try? JSONDecoder().decode([WorkoutLogEntry].self, from: workoutLogData)
+                let entries = try? JSONDecoder().decode([WorkoutLogEntry].self, from: workoutLogData)
             else { return [] }
             return entries
         }
@@ -512,7 +514,7 @@ extension Habit {
     var quitRelapses: [Date] {
         get {
             guard let quitRelapsesData,
-                  let dates = try? JSONDecoder().decode([Date].self, from: quitRelapsesData)
+                let dates = try? JSONDecoder().decode([Date].self, from: quitRelapsesData)
             else { return [] }
             return dates.sorted()
         }
@@ -587,7 +589,8 @@ extension Habit {
     /// validations récentes si le rappel adaptatif est activé.
     var effectiveReminderTime: (hour: Int, minute: Int) {
         if reminderAdaptive,
-           let suggested = ReminderTiming.suggestedTime(from: completions.map(\.createdAt)) {
+            let suggested = ReminderTiming.suggestedTime(from: completions.map(\.createdAt))
+        {
             return suggested
         }
         return (min(max(reminderHour, 0), 23), min(max(reminderMinute, 0), 59))
@@ -602,7 +605,7 @@ extension Habit {
     var freezeDays: Set<Date> {
         get {
             guard let freezeDaysData,
-                  let dates = try? JSONDecoder().decode([Date].self, from: freezeDaysData)
+                let dates = try? JSONDecoder().decode([Date].self, from: freezeDaysData)
             else { return [] }
             return Set(dates.map { Calendar.habitFlow.startOfDay(for: $0) })
         }
@@ -624,7 +627,7 @@ extension Habit {
     var pausedDays: Set<Date> {
         get {
             guard let pausedDaysData,
-                  let dates = try? JSONDecoder().decode([Date].self, from: pausedDaysData)
+                let dates = try? JSONDecoder().decode([Date].self, from: pausedDaysData)
             else { return [] }
             return Set(dates.map { Calendar.habitFlow.startOfDay(for: $0) })
         }
@@ -637,7 +640,7 @@ extension Habit {
     var exceptionDays: Set<Date> {
         get {
             guard let exceptionDaysData,
-                  let dates = try? JSONDecoder().decode([Date].self, from: exceptionDaysData)
+                let dates = try? JSONDecoder().decode([Date].self, from: exceptionDaysData)
             else { return [] }
             return Set(dates.map { Calendar.habitFlow.startOfDay(for: $0) })
         }
@@ -650,7 +653,7 @@ extension Habit {
     var vacations: [HabitVacation] {
         get {
             guard let vacationsData,
-                  let periods = try? JSONDecoder().decode([HabitVacation].self, from: vacationsData)
+                let periods = try? JSONDecoder().decode([HabitVacation].self, from: vacationsData)
             else { return [] }
             return periods.sorted { $0.start < $1.start }
         }
@@ -674,9 +677,11 @@ extension Habit {
 
     /// Début du cycle de plusieurs semaines contenant une date.
     func cycleStart(containing date: Date, calendar: Calendar = .habitFlow) -> Date {
-        let anchor = calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
+        let anchor =
+            calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
             ?? calendar.startOfDay(for: createdAt)
-        let week = calendar.dateInterval(of: .weekOfYear, for: date)?.start
+        let week =
+            calendar.dateInterval(of: .weekOfYear, for: date)?.start
             ?? calendar.startOfDay(for: date)
         let weeks = calendar.dateComponents([.weekOfYear], from: anchor, to: week).weekOfYear ?? 0
         let index = weeks >= 0 ? weeks / clampedCycleWeeks : 0
@@ -702,11 +707,13 @@ extension Habit {
             return calendar.dateInterval(of: .month, for: date)
         case .everyNWeeks:
             let start = cycleStart(containing: date, calendar: calendar)
-            guard let end = calendar.date(
-                byAdding: .weekOfYear,
-                value: clampedCycleWeeks,
-                to: start
-            ) else { return nil }
+            guard
+                let end = calendar.date(
+                    byAdding: .weekOfYear,
+                    value: clampedCycleWeeks,
+                    to: start
+                )
+            else { return nil }
             return DateInterval(start: start, end: end)
         }
     }
@@ -748,7 +755,7 @@ extension Habit {
 
     private static func decodeDailyValues(_ data: Data?) -> [Date: Int] {
         guard let data,
-              let entries = try? JSONDecoder().decode([TimerProgressEntry].self, from: data)
+            let entries = try? JSONDecoder().decode([TimerProgressEntry].self, from: data)
         else { return [:] }
         let calendar = Calendar.habitFlow
         var result: [Date: Int] = [:]
@@ -766,7 +773,8 @@ extension Habit {
 
     private static func encodeTimerProgress(_ progress: [Date: Int]) -> Data? {
         let calendar = Calendar.habitFlow
-        let entries = progress
+        let entries =
+            progress
             .filter { $0.value > 0 }
             .map {
                 TimerProgressEntry(
@@ -881,7 +889,8 @@ extension Habit {
         let day = calendar.startOfDay(for: date)
         var seconds = timerProgress[day] ?? 0
         if let timerRunningSince,
-           calendar.isDate(timerRunningSince, inSameDayAs: day) {
+            calendar.isDate(timerRunningSince, inSameDayAs: day)
+        {
             let endOfDay = calendar.date(byAdding: .day, value: 1, to: day) ?? now
             let effectiveNow = min(now, endOfDay)
             seconds += max(0, Int(effectiveNow.timeIntervalSince(timerRunningSince)))

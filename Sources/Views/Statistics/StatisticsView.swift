@@ -1,6 +1,6 @@
-import SwiftUI
-import SwiftData
 import Charts
+import SwiftData
+import SwiftUI
 
 struct StatisticsView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -109,7 +109,8 @@ struct StatisticsView: View {
             habits: habits.map(\.snapshot),
             journalEntries: habits.reduce(0) { $0 + $1.journalEntryCount }
         )
-        let next = progress
+        let next =
+            progress
             .filter { !$0.isUnlocked }
             .max { $0.fraction < $1.fraction }
         return (progress.filter(\.isUnlocked).count, progress.count, next)
@@ -450,16 +451,6 @@ struct StatisticsView: View {
         if row.isPaused { parts.append("en pause") }
         return parts.joined(separator: " · ")
     }
-
-    private func chartLegend(color: Color, label: String) -> some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-            Text(label)
-                .foregroundStyle(.secondary)
-        }
-    }
 }
 
 /// Mini-calendrier d'un mois pour la carte annuelle.
@@ -517,7 +508,8 @@ private struct MonthHeatmapCard: View {
                 ? Color.accentColor.opacity(0.14)
                 : Color.primary.opacity(0.06)
         }
-        let fraction = day.expected > 0
+        let fraction =
+            day.expected > 0
             ? min(1, Double(day.completed) / Double(day.expected))
             : 1
         return Color.accentColor.opacity(0.35 + 0.65 * fraction)

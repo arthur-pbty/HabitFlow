@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct DashboardView: View {
     @Environment(\.modelContext) private var context
@@ -45,7 +45,7 @@ struct DashboardView: View {
 
     private var selectedCategory: HabitCategory? {
         guard let category = preferences.dashboardCategory,
-              usedCategories.contains(category)
+            usedCategories.contains(category)
         else { return nil }
         return category
     }
@@ -279,7 +279,8 @@ struct DashboardView: View {
         }
 
         if habit.completionMode == .quantity || habit.completionMode == .workout,
-           !habit.isTargetReached(on: now) {
+            !habit.isTargetReached(on: now)
+        {
             Button {
                 completeAll(habit)
             } label: {
@@ -425,8 +426,8 @@ struct DashboardView: View {
     /// Propose l'habitude suivante de l'enchaînement si elle reste à faire.
     private func suggestNext(after habit: Habit) {
         guard let nextID = habit.nextHabitID,
-              let next = dueHabits.first(where: { $0.id == nextID }),
-              !next.isTargetReached(on: now)
+            let next = dueHabits.first(where: { $0.id == nextID }),
+            !next.isTargetReached(on: now)
         else { return }
         withAnimation(.snappy(duration: 0.3)) {
             chainSuggestion = next

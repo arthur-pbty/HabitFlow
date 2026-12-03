@@ -294,9 +294,11 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
         containing date: Date,
         calendar: Calendar = .habitFlow
     ) -> Date {
-        let anchor = calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
+        let anchor =
+            calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
             ?? calendar.startOfDay(for: createdAt)
-        let week = calendar.dateInterval(of: .weekOfYear, for: date)?.start
+        let week =
+            calendar.dateInterval(of: .weekOfYear, for: date)?.start
             ?? calendar.startOfDay(for: date)
         let weeks = calendar.dateComponents([.weekOfYear], from: anchor, to: week).weekOfYear ?? 0
         let index = weeks >= 0 ? weeks / clampedCycleWeeks : 0
@@ -325,11 +327,13 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
             return calendar.dateInterval(of: .month, for: date)
         case .everyNWeeks:
             let start = cycleStart(containing: date, calendar: calendar)
-            guard let end = calendar.date(
-                byAdding: .weekOfYear,
-                value: clampedCycleWeeks,
-                to: start
-            ) else { return nil }
+            guard
+                let end = calendar.date(
+                    byAdding: .weekOfYear,
+                    value: clampedCycleWeeks,
+                    to: start
+                )
+            else { return nil }
             return DateInterval(start: start, end: end)
         }
     }

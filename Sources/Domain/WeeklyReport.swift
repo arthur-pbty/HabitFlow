@@ -34,7 +34,8 @@ struct WeeklyReport: Equatable, Sendable {
 
     /// Habitude à renforcer : la plus faible, si elle n'est pas complète.
     var habitToImprove: HabitLine? {
-        let candidate = habits
+        let candidate =
+            habits
             .filter { $0.expected > 0 }
             .min { lhs, rhs in
                 if lhs.rate != rhs.rate { return lhs.rate < rhs.rate }
@@ -87,8 +88,8 @@ struct WeeklyReportBuilder: Sendable {
         now: Date
     ) -> WeeklyReport? {
         guard let period = calendar.dateInterval(of: component, for: date),
-              let previousStart = calendar.date(byAdding: component, value: -1, to: period.start),
-              let previousPeriod = calendar.dateInterval(of: component, for: previousStart)
+            let previousStart = calendar.date(byAdding: component, value: -1, to: period.start),
+            let previousPeriod = calendar.dateInterval(of: component, for: previousStart)
         else { return nil }
 
         let statistics = StatisticsCalculator(calendar: calendar)

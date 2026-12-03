@@ -29,7 +29,7 @@ enum ModelContainerFactory {
             return Loaded(container: try make(), persistentStoreError: nil)
         } catch {
             #if DEBUG
-            print("SwiftData indisponible, repli en mémoire : \(error)")
+                print("SwiftData indisponible, repli en mémoire : \(error)")
             #endif
             do {
                 return Loaded(container: try make(inMemory: true), persistentStoreError: error)

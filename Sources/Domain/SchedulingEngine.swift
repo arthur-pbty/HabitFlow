@@ -75,22 +75,6 @@ struct SchedulingEngine: Sendable {
         Weekday(rawValue: calendar.component(.weekday, from: date)) ?? .monday
     }
 
-    /// Jours de validation de l'habitude compris dans la semaine de `date`.
-    func completionDays(inWeekContaining date: Date, habit: HabitSnapshot) -> Set<Date> {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
-        let start = calendar.startOfDay(for: interval.start)
-        let end = calendar.startOfDay(for: interval.end)
-        return Set(habit.completions.filter { $0 >= start && $0 < end })
-    }
-
-    /// Nombre total de validations de la semaine, plusieurs par jour incluses.
-    func completionCount(inWeekContaining date: Date, habit: HabitSnapshot) -> Int {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
-        let start = calendar.startOfDay(for: interval.start)
-        let end = calendar.startOfDay(for: interval.end)
-        return habit.completionCount(in: DateInterval(start: start, end: max(start, end)))
-    }
-
     /// Nombre de validations de la semaine avant une journée donnée.
     func completionCount(
         inWeekContaining date: Date,
@@ -128,11 +112,6 @@ struct SchedulingEngine: Sendable {
         return habit.completionCount(in: DateInterval(start: start, end: limit))
     }
 
-    /// Nombre de validations de la semaine, plafonné à l'objectif.
-    func cappedCompletions(inWeekContaining date: Date, habit: HabitSnapshot) -> Int {
-        min(completionCount(inWeekContaining: date, habit: habit), habit.weeklyTarget)
-    }
-
     /// Jours attendus pour une habitude entre deux bornes incluses.
     func expectedDays(for habit: HabitSnapshot, from start: Date, through end: Date) -> [Date] {
         let first = calendar.startOfDay(for: start)
@@ -158,11 +137,8 @@ struct SchedulingEngine: Sendable {
         return result
     }
 
-    /// Version sans prise en compte de la date du jour, utile pour l'historique.
-    func isExpectedDay(_ habit: HabitSnapshot, on date: Date) -> Bool {
-        isExpected(habit, normalizedDay: calendar.startOfDay(for: date))
-    }
-
+    /// Jour attendu, sans prise en compte de la date du jour (historique) :
+    /// `day` doit déjà être un début de journée.
     private func isExpected(_ habit: HabitSnapshot, normalizedDay day: Date) -> Bool {
         if habit.isExcluded(normalizedDay: day) { return false }
         if habit.pausedDays.contains(day) { return false }

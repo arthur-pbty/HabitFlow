@@ -14,13 +14,18 @@ ne dépend d'aucun service externe.
 - Widget : WidgetKit et App Group
 - Live Activity : ActivityKit et Dynamic Island
 - Génération du projet : XcodeGen
-- Intégration continue : Codemagic (IPA non signé pour SideStore)
+- Intégration continue : Codemagic (IPA pour SideStore)
 
-> État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (70 tests, 0 échec). La compilation iOS, les tests SwiftData sur
-> simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
-> l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
-> d'un SDK iOS. Voir la section « Limites connues ».
+> État de validation : les calculs métier sont testés sous Linux avec Swift
+> 6.4 (`scripts/check.sh` : 74 tests, 0 échec). La compilation iOS et les
+> tests SwiftData sur simulateur sont exécutés par Codemagic à chaque build.
+> L'installation sur iPhone n'est pas vérifiable depuis l'environnement de
+> développement de ce dépôt. Voir la section « Limites connues ».
+>
+> Version 1.8.1 (build 10) : audit technique. Calculs de statistiques 2 à 3
+> fois plus rapides, base illisible signalée sans rien écraser, échecs de
+> sauvegarde affichés, rappels synchronisés sans chevauchement, IPA SideStore
+> avec entitlements pour le widget. Détails dans `docs/AUDIT-RAPPORT.md`.
 >
 > Version 1.8.0 (build 9) : programmes d'exercices, « Ton année »,
 > alerte série en danger, habitudes avec limite, Centre de contrôle.
@@ -300,43 +305,69 @@ ne dépend d'aucun service externe.
 
 ```text
 habitrack/
-├── project.yml                  # Spécification XcodeGen
-├── codemagic.yaml               # Workflow Codemagic non signé
-├── Package.swift                # SwiftPM limité au domaine (tests Linux)
+├── project.yml                # Spécification XcodeGen
+├── codemagic.yaml             # Workflow Codemagic (IPA non signé et IPA SideStore)
+├── Package.swift              # SwiftPM limité au domaine (tests Linux)
+├── .swift-format              # Règles de format (swift format)
 ├── README.md
 ├── .gitignore
-├── Shared/
-│   ├── HabitFlowShared.swift     # App Group et instantané du widget
-│   └── LiveActivityAttributes.swift
-├── Widget/
-│   ├── HabitFlowWidgetBundle.swift
-│   ├── TodayWidget.swift
-│   ├── HabitTimerLiveActivity.swift
-│   └── Info.plist
+├── scripts/
+│   └── check.sh               # Vérifications locales : format, syntaxe, tests du domaine
+├── docs/
+│   └── AUDIT.md               # Audit technique et plan de refactorisation
 ├── Config/
 │   ├── HabitFlow-Info.plist
 │   ├── HabitFlow.entitlements
 │   └── HabitFlowWidget.entitlements
+├── Shared/
+│   ├── ControlIntents.swift
+│   ├── HabitFlowShared.swift  # App Group et instantané du widget
+│   ├── LiveActivityAttributes.swift
+│   ├── WidgetActions.swift
+│   └── WorkoutActivityAttributes.swift
+├── Widget/
+│   ├── HabitControls.swift
+│   ├── HabitFlowWidgetBundle.swift
+│   ├── HabitTimerLiveActivity.swift
+│   ├── Info.plist
+│   ├── StreakWidget.swift
+│   ├── TodayWidget.swift
+│   ├── WeekWidget.swift
+│   ├── WorkoutLiveActivity.swift
+│   └── WorkoutWidget.swift
 ├── Sources/
 │   ├── App/
 │   │   ├── AppDelegate.swift
 │   │   ├── AppEnvironment.swift
+│   │   ├── AppIntents.swift
 │   │   ├── AppRouter.swift
 │   │   ├── HabitFlowApp.swift
 │   │   ├── NotificationActionHandler.swift
-│   │   └── RootView.swift
+│   │   ├── RootView.swift
+│   │   └── WidgetActionPerformer.swift
 │   ├── Components/
 │   │   ├── CommonViews.swift
 │   │   ├── HabitControls.swift
 │   │   └── HabitRow.swift
 │   ├── Domain/
+│   │   ├── Achievements.swift
 │   │   ├── AppCalendar.swift
+│   │   ├── BackupFormat.swift
+│   │   ├── Goals.swift
 │   │   ├── HabitFrequency.swift
+│   │   ├── HabitOrganization.swift
 │   │   ├── HabitSnapshot.swift
+│   │   ├── HabitTemplate.swift
 │   │   ├── HabitVacation.swift
+│   │   ├── Insights.swift
 │   │   ├── SchedulingEngine.swift
 │   │   ├── StatisticsCalculator.swift
-│   │   └── Weekday.swift
+│   │   ├── StreakFreeze.swift
+│   │   ├── Weekday.swift
+│   │   ├── WeeklyReport.swift
+│   │   ├── Workout.swift
+│   │   ├── WorkoutLibrary.swift
+│   │   └── YearReview.swift
 │   ├── Models/
 │   │   ├── Habit.swift
 │   │   ├── HabitCompletion.swift
@@ -346,25 +377,57 @@ habitrack/
 │   ├── Resources/
 │   │   └── Assets.xcassets/
 │   ├── Services/
+│   │   ├── AchievementCenter.swift
+│   │   ├── AutoBackupService.swift
+│   │   ├── BackupDocument.swift
+│   │   ├── BackupService.swift
 │   │   ├── HabitService.swift
+│   │   ├── HealthService.swift
 │   │   ├── LiveActivityManager.swift
 │   │   ├── NotificationService.swift
 │   │   ├── PreferencesStore.swift
 │   │   └── WidgetUpdater.swift
 │   ├── Utilities/
 │   │   ├── AppFormatters.swift
+│   │   ├── AppInfo.swift
 │   │   ├── DesignSystem.swift
 │   │   └── Haptics.swift
 │   └── Views/
 │       ├── Calendar/
+│       │   ├── CalendarView.swift
+│       │   └── CalendarViewModel.swift
 │       ├── Dashboard/
+│       │   └── DashboardView.swift
 │       ├── Habits/
+│       │   ├── HabitDetailView.swift
+│       │   ├── HabitEditorView.swift
+│       │   ├── HabitEditorViewModel.swift
+│       │   ├── HabitsView.swift
+│       │   ├── JournalEditorView.swift
+│       │   ├── TemplatePickerView.swift
+│       │   ├── TimerFocusView.swift
+│       │   ├── WorkoutLibraryView.swift
+│       │   └── WorkoutSessionView.swift
+│       ├── Motivation/
+│       │   ├── AchievementsView.swift
+│       │   ├── MonthlySummaryView.swift
+│       │   ├── WeeklyReportView.swift
+│       │   └── YearReviewView.swift
 │       ├── Settings/
+│       │   └── SettingsView.swift
 │       └── Statistics/
+│           ├── StatisticsView.swift
+│           └── StatisticsViewModel.swift
 └── Tests/
     ├── DomainTests/
-    │   └── StatisticsCalculatorTests.swift
+    │   ├── BackupFormatTests.swift
+    │   ├── FastPathEquivalenceTests.swift
+    │   ├── MotivationTests.swift
+    │   ├── ProgressionTests.swift
+    │   ├── StatisticsCalculatorTests.swift
+    │   └── WorkoutTests.swift
     └── HabitFlowTests/
+        ├── BackupAndWidgetTests.swift
         └── HabitFlowPersistenceTests.swift
 ```
 
@@ -382,8 +445,9 @@ versionné.
   instantanés immuables (`HabitSnapshot`).
 - `Shared` contient les modèles Codable partagés par l'application et
   l'extension widget : instantané de la journée et attributs de Live Activity.
-- `Widget` contient l'extension WidgetKit : widget « Aujourd'hui » et Live
-  Activity du minuteur.
+- `Widget` contient l'extension WidgetKit : widgets « Aujourd'hui »,
+  « Semaine », « Série » et « Séance », Live Activities du minuteur et de la
+  séance, contrôles du Centre de contrôle (iOS 18).
 - `Sources/Services` contient les écritures SwiftData, les notifications, le
   minuteur, la Live Activity, l'instantané du widget et les préférences.
 - `Sources/Views` contient l'interface SwiftUI et les modèles d'écran
@@ -526,20 +590,31 @@ L'application ne nécessite ni compte, ni serveur, ni connexion Internet.
 
 ## Tests
 
-### Tests du domaine sous Linux ou macOS
+### Vérifications locales sous Linux ou macOS
 
-`Package.swift` ne compile que `Sources/Domain` et `Tests/DomainTests`.
+`scripts/check.sh` enchaîne, sans Xcode :
+
+1. le contrôle du format (`swift format lint --strict`, configuration
+   `.swift-format`) ;
+2. l'analyse syntaxique de chaque fichier Swift ;
+3. la compilation et les tests du domaine (`swift test`) : `Package.swift`
+   ne compile que `Sources/Domain` et `Tests/DomainTests`.
 
 ```bash
-swift test
+./scripts/check.sh
+# Corriger le format :
+swift format format -i -r Sources Shared Widget Tests
 ```
 
-Résultat obtenu dans l'environnement de développement de ce dépôt, avec Swift
-6.2 sous Linux :
+Résultat obtenu le 3 décembre 2026 avec Swift 6.4 sous Linux :
 
 ```text
-Executed 34 tests, with 0 failures
+Executed 70 tests, with 0 failures
+Test run with 4 tests in 1 suite passed
 ```
+
+La compilation iOS complète (SwiftUI, SwiftData, widgets) demande Xcode :
+elle est faite par Codemagic, avec les tests sur simulateur.
 
 Les tests couvrent notamment :
 
@@ -557,13 +632,14 @@ Les tests couvrent notamment :
 - série globale multi-habitudes ;
 - graphiques d'activité et rapport mensuel ;
 - réussite par jour de la semaine ;
-- bornes des objectifs hebdomadaires, de cycle et mensuels.
+- bornes des objectifs hebdomadaires, de cycle et mensuels ;
+- équivalence des calculs accélérés (sommes cumulées, recherche
+  dichotomique) avec le calcul direct, y compris aux changements d'heure.
 
 ### Tests SwiftData sur simulateur
 
-Les tests de persistance se trouvent dans
-`Tests/HabitFlowTests/HabitFlowPersistenceTests.swift`. Ils utilisent Swift
-Testing et des conteneurs SwiftData en mémoire.
+Les tests de persistance se trouvent dans `Tests/HabitFlowTests/`. Ils
+utilisent Swift Testing et des conteneurs SwiftData en mémoire.
 
 ```bash
 xcodegen generate --spec project.yml
@@ -581,16 +657,28 @@ la normalisation des validations, le refus des dates futures, les statistiques
 calculées depuis l'historique persisté, les validations multiples, le retrait
 de la dernière validation hebdomadaire, le minuteur, les réglages avancés de
 rappel et d'apparence, la pause, la mémorisation de toutes les journées d'une
-pause de plusieurs jours et la réinitialisation.
+pause de plusieurs jours, la réinitialisation, les habitudes « à arrêter » et
+« limite », l'aller-retour d'une sauvegarde avec les réglages récents et
+l'affichage immédiat du widget après un appui.
 
-Ils n'ont pas été exécutés dans l'environnement Linux de ce dépôt.
+Ils s'exécutent sur Codemagic à chaque build, pas sous Linux.
 
 ## Compilation Codemagic et installation avec SideStore
 
-Le workflow `codemagic.yaml` produit un **IPA non signé**. Aucun certificat,
-profil de provisionnement ou identifiant Apple n'est stocké dans le dépôt.
-SideStore effectue la signature localement sur l'iPhone avec l'identifiant
-Apple de l'utilisateur.
+Le workflow `codemagic.yaml` produit deux IPA, sans aucun certificat, profil
+de provisionnement ou identifiant Apple stocké dans le dépôt. SideStore
+effectue la vraie signature localement sur l'iPhone avec l'identifiant Apple
+de l'utilisateur.
+
+- `HabitFlow-sidestore.ipa` (à essayer en premier) : signé « ad hoc » avec les
+  entitlements de `Config/`. SideStore y lit le groupe d'apps à créer pour
+  partager les données avec le widget (et Santé si le compte le permet).
+  SideStore rend ce groupe unique en y ajoutant l'identifiant de l'équipe et
+  l'inscrit dans la clé `ALTAppGroups` d'Info.plist, que l'app lit au
+  démarrage.
+- `HabitFlow-unsigned.ipa` : sans entitlements, comme les versions
+  précédentes. Le widget ne peut alors pas lire les données de l'app et Santé
+  n'est pas disponible ; tout le reste fonctionne.
 
 ### Configurer Codemagic
 
@@ -598,7 +686,7 @@ Apple de l'utilisateur.
 2. Dans Codemagic, ajouter l'application et sélectionner le dépôt GitHub.
 3. Vérifier que le fichier `codemagic.yaml` est détecté à la racine.
 4. Lancer manuellement le workflow `HabitFlow — build non signé (SideStore)`.
-5. Récupérer l'artefact `HabitFlow-unsigned.ipa`.
+5. Récupérer l'artefact `HabitFlow-sidestore.ipa` (ou `HabitFlow-unsigned.ipa`).
 
 Le workflow :
 
@@ -608,14 +696,18 @@ Le workflow :
 4. exécute les tests sur le premier simulateur iPhone disponible ;
 5. compile l'application en Release pour `iphoneos` sans signature ;
 6. vérifie l'exécutable et l'`Info.plist` ;
-7. empaquette `Payload/HabitFlow.app` dans un IPA non signé.
+7. empaquette `Payload/HabitFlow.app` dans un IPA non signé ;
+8. produit la variante signée « ad hoc » avec entitlements ; si cette étape
+   échoue, le build continue avec l'IPA non signé.
 
-Aucun workflow de signature factice n'est fourni.
+Une étape informative contrôle aussi le format : elle n'arrête jamais le
+build.
 
 ### Installer avec SideStore
 
 1. Installer SideStore sur l'iPhone selon sa documentation officielle.
-2. Télécharger `HabitFlow-unsigned.ipa` depuis les artefacts Codemagic.
+2. Télécharger `HabitFlow-sidestore.ipa` depuis les artefacts Codemagic. Si
+   SideStore le refuse, utiliser `HabitFlow-unsigned.ipa`.
 3. Ouvrir ou importer l'IPA dans SideStore.
 4. Sélectionner l'identifiant Apple utilisé pour la signature locale.
 5. Lancer l'installation.
@@ -636,10 +728,10 @@ SideStore gère le renouvellement selon sa configuration.
 - Aucun identifiant Apple ni secret de signature n'est présent dans le dépôt.
 - Santé est uniquement lu, jamais écrit, et seulement pour les habitudes liées.
 
-> Avec la compilation non signée de Codemagic, les entitlements (App Group,
-> HealthKit) dépendent de la re-signature faite par SideStore. Si Santé ou le
-> partage avec le widget ne sont pas accordés, l'app reste utilisable : la
-> quantité se saisit à la main et le widget se met à jour à l'ouverture.
+> Le groupe d'apps (widget) et Santé dépendent des entitlements accordés par
+> SideStore : ils ne sont demandés qu'avec `HabitFlow-sidestore.ipa`. Sans eux,
+> l'app reste utilisable : la quantité se saisit à la main, mais le widget
+> n'affiche pas les données de l'app.
 
 ## Utilisation quotidienne
 

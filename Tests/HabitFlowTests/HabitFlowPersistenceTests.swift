@@ -1,6 +1,7 @@
 import Foundation
-import Testing
 import SwiftData
+import Testing
+
 @testable import HabitFlow
 
 @Suite(.serialized)

@@ -36,7 +36,8 @@ struct HabitEntityQuery: EntityQuery {
     func entities(for identifiers: [UUID]) async throws -> [HabitEntity] {
         let habits = fetch()
         let identifiers = Set(identifiers)
-        return habits
+        return
+            habits
             .filter { identifiers.contains($0.id) }
             .map(HabitEntity.init(habit:))
     }
@@ -150,7 +151,8 @@ struct ValidateHabitIntent: AppIntent {
         LiveActivityManager.shared.sync(for: target)
         Haptics.success()
 
-        let message = before == after || after == 0
+        let message =
+            before == after || after == 0
             ? "Validation annulée pour \(target.name)."
             : "« \(target.name) » est validée."
         return .result(dialog: IntentDialog(stringLiteral: message))

@@ -201,7 +201,8 @@ struct StatisticsCalculator: Sendable {
             partial + min(habit.completionCount(normalizedDay: day), target)
         }
         let opportunities = expectedDays.count * target
-        let rate = opportunities > 0
+        let rate =
+            opportunities > 0
             ? min(1, Double(completedUnits) / Double(opportunities))
             : 0
         let successes = completedUnits
@@ -290,7 +291,8 @@ struct StatisticsCalculator: Sendable {
             var day = activeStart
             while day <= scanEnd {
                 if habit.pausedDays.contains(day)
-                    || habit.isExcluded(on: day, calendar: calendar) {
+                    || habit.isExcluded(on: day, calendar: calendar)
+                {
                     isSuspended = true
                     break
                 }
@@ -382,12 +384,14 @@ struct StatisticsCalculator: Sendable {
         let weekInterval = calendar.dateInterval(of: .weekOfYear, for: today)
         let monthInterval = calendar.dateInterval(of: .month, for: today)
 
-        let weekly = weekInterval.map {
-            progress(for: habits, in: $0, now: now)
-        } ?? ProgressSummary()
-        let monthly = monthInterval.map {
-            progress(for: habits, in: $0, now: now)
-        } ?? ProgressSummary()
+        let weekly =
+            weekInterval.map {
+                progress(for: habits, in: $0, now: now)
+            } ?? ProgressSummary()
+        let monthly =
+            monthInterval.map {
+                progress(for: habits, in: $0, now: now)
+            } ?? ProgressSummary()
 
         return AggregateStatistics(
             totalCompletions: total,
@@ -422,7 +426,8 @@ struct StatisticsCalculator: Sendable {
         var previous: Date?
         for day in days.sorted() {
             if let previous,
-               calendar.date(byAdding: .day, value: 1, to: previous) == day {
+                calendar.date(byAdding: .day, value: 1, to: previous) == day
+            {
                 run += 1
             } else {
                 run = 1
@@ -552,7 +557,7 @@ struct StatisticsCalculator: Sendable {
 
         return (0..<count).reversed().compactMap { offset in
             guard let start = calendar.date(byAdding: .weekOfYear, value: -offset, to: currentWeek),
-                  let interval = calendar.dateInterval(of: .weekOfYear, for: start)
+                let interval = calendar.dateInterval(of: .weekOfYear, for: start)
             else { return nil }
             let summary = progress(for: habits, in: interval, now: now)
             return WeekActivity(weekStart: start, completed: summary.completed, expected: summary.expected)
@@ -567,7 +572,7 @@ struct StatisticsCalculator: Sendable {
 
         return (0..<count).reversed().compactMap { offset in
             guard let start = calendar.date(byAdding: .month, value: -offset, to: currentMonth),
-                  let interval = calendar.dateInterval(of: .month, for: start)
+                let interval = calendar.dateInterval(of: .month, for: start)
             else { return nil }
             let summary = progress(for: habits, in: interval, now: now)
             return MonthActivity(monthStart: start, completed: summary.completed, expected: summary.expected)

@@ -23,7 +23,7 @@ enum BackupService {
         HabitFlowBackup(
             formatVersion: HabitFlowBackup.currentFormatVersion,
             exportedAt: .now,
-            appVersion: appVersion,
+            appVersion: AppInfo.versionDescription,
             preferences: HabitFlowBackup.Preferences(
                 theme: preferences.theme.rawValue,
                 notificationsExplained: preferences.notificationsExplained
@@ -189,15 +189,6 @@ enum BackupService {
             context.rollback()
             throw error
         }
-    }
-
-    // MARK: - Helpers
-
-    private static var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.8.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "9"
-        return "\(version) (\(build))"
     }
 }
 

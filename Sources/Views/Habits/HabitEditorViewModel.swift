@@ -200,7 +200,8 @@ final class HabitEditorViewModel {
         quantityUnit = template.quantityUnit
         quantityStep = max(1, template.quantityStep)
         healthMetric = template.healthMetric
-        workoutRoutines = template.workoutExercises.isEmpty
+        workoutRoutines =
+            template.workoutExercises.isEmpty
             ? []
             : [WorkoutRoutine(name: WorkoutRoutine.defaultName(at: 0), exercises: template.workoutExercises)]
         selectedRoutineIndex = 0
@@ -278,7 +279,8 @@ final class HabitEditorViewModel {
         )
         habit.vacations = vacations
         habit.completionMode = completionMode
-        habit.dailyTarget = completionMode.hasSingleDailyValidation
+        habit.dailyTarget =
+            completionMode.hasSingleDailyValidation
             ? 1
             : min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
         habit.timerGoalSeconds = min(
