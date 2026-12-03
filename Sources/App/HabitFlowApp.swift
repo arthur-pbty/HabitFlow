@@ -3,8 +3,9 @@ import SwiftData
 
 @main
 struct HabitFlowApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var preferences = PreferencesStore()
-    private let container = ModelContainerFactory.makeWithFallback()
+    private let container = AppEnvironment.shared.container
 
     var body: some Scene {
         WindowGroup {

@@ -12,7 +12,22 @@ enum AppTab: Hashable {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @Query(sort: [SortDescriptor(\Habit.sortOrder), SortDescriptor(\Habit.createdAt)])
+    private var habits: [Habit]
+
     @State private var selectedTab: AppTab = .today
+    @Bindable private var router = AppRouter.shared
+
+    /// Déclenche le rafraîchissement du widget et des Live Activities à chaque
+    /// modification pertinente, y compris depuis une action de notification.
+    private var refreshToken: String {
+        habits
+            .map {
+                "\($0.id.uuidString):\($0.updatedAt.timeIntervalSince1970):"
+                    + "\($0.timerRunningSince?.timeIntervalSince1970 ?? 0):\($0.isPaused)"
+            }
+            .joined(separator: "|")
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -58,12 +73,29 @@ struct RootView: View {
         }
         .tint(.accentColor)
         .task {
+            syncSharedState()
             await reconcileNotifications()
+        }
+        .onChange(of: refreshToken) { _, _ in
+            syncSharedState()
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            syncSharedState()
             Task { await reconcileNotifications() }
         }
+        .sheet(item: $router.pendingHabit) { habit in
+            NavigationStack {
+                HabitDetailView(habit: habit)
+            }
+        }
+    }
+
+    /// Aligne l'instantané du widget et les Live Activities sur les données.
+    @MainActor
+    private func syncSharedState() {
+        WidgetUpdater.refresh(habits: habits)
+        LiveActivityManager.shared.syncAll(habits: habits)
     }
 
     /// Synchronise les rappels avec les habitudes, sans jamais demander

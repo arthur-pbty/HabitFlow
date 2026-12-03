@@ -13,6 +13,54 @@ import UserNotifications
 final class NotificationService {
     static let shared = NotificationService()
 
+    // MARK: - Actions et catégories
+
+    enum Action {
+        static let validate = "habitflow.action.validate"
+        static let snooze = "habitflow.action.snooze"
+        static let startTimer = "habitflow.action.startTimer"
+    }
+
+    enum Category {
+        static let simple = "habitflow.category.simple"
+        static let timer = "habitflow.category.timer"
+    }
+
+    /// Enregistre les catégories d'actions proposées sur les notifications.
+    /// À appeler au lancement, avant toute programmation.
+    static func registerCategories() {
+        let validate = UNNotificationAction(
+            identifier: Action.validate,
+            title: "Valider",
+            options: []
+        )
+        let snooze = UNNotificationAction(
+            identifier: Action.snooze,
+            title: "Plus tard (10 min)",
+            options: []
+        )
+        let startTimer = UNNotificationAction(
+            identifier: Action.startTimer,
+            title: "Démarrer le minuteur",
+            options: []
+        )
+
+        let simple = UNNotificationCategory(
+            identifier: Category.simple,
+            actions: [validate, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+        let timer = UNNotificationCategory(
+            identifier: Category.timer,
+            actions: [startTimer, validate, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+
+        UNUserNotificationCenter.current().setNotificationCategories([simple, timer])
+    }
+
     private struct Candidate {
         let date: Date
         let kind: String
@@ -135,6 +183,7 @@ final class NotificationService {
                 continue
             }
             guard reminderDay(for: habit, on: day) else { continue }
+            guard !habit.isExcluded(on: day, calendar: calendar) else { continue }
             guard !habit.isTargetReached(on: day, calendar: calendar) else { continue }
 
             guard let mainDate = calendar.date(
@@ -190,7 +239,7 @@ final class NotificationService {
 
     private func reminderDay(for habit: Habit, on date: Date) -> Bool {
         switch habit.frequency {
-        case .daily, .weekly:
+        case .daily, .weekly, .everyNWeeks, .monthly:
             return true
         case .specificDays:
             let weekday = Weekday(
@@ -218,8 +267,29 @@ final class NotificationService {
 
         content.sound = .default
         content.threadIdentifier = "habitflow.reminders"
+        content.categoryIdentifier = habit.completionMode == .timer
+            ? Category.timer
+            : Category.simple
         content.userInfo = ["habitID": habit.id.uuidString]
         return content
+    }
+
+    /// Reprogramme un rappel unique dans quelques minutes.
+    func snooze(for habit: Habit, minutes: Int = 10) async {
+        guard habit.reminderEnabled, !habit.isPaused else { return }
+
+        let content = notificationContent(for: habit, kind: "main")
+        content.body = "Toujours à faire : \(notificationBody(for: habit))"
+        let trigger = UNTimeIntervalNotificationTrigger(
+            timeInterval: Double(max(1, minutes) * 60),
+            repeats: false
+        )
+        let request = UNNotificationRequest(
+            identifier: "\(identifierPrefix(for: habit.id))snooze.\(Int(Date.now.timeIntervalSince1970))",
+            content: content,
+            trigger: trigger
+        )
+        await add(request)
     }
 
     // MARK: - Suppression

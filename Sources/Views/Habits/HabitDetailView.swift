@@ -51,12 +51,17 @@ struct HabitDetailView: View {
     /// validations encore disponibles sur la semaine.
     private var todayTimerGoalSeconds: Int {
         let goal = habit.effectiveTimerGoalSeconds
-        if habit.frequency == .weekly {
-            let otherDays = max(0, weekCount - todayCount)
-            let remaining = max(0, habit.timesPerWeek - otherDays)
+        if habit.frequency.usesPeriodTarget {
+            let periodCount = habit.periodCompletionCount(containing: now, calendar: calendar)
+            let otherDays = max(0, periodCount - todayCount)
+            let remaining = max(0, habit.effectivePeriodTarget - otherDays)
             return remaining * goal
         }
         return habit.clampedDailyTarget * goal
+    }
+
+    private var periodCompletionCount: Int {
+        habit.periodCompletionCount(containing: now, calendar: calendar)
     }
 
     private var timerProgress: Double {
@@ -253,10 +258,10 @@ struct HabitDetailView: View {
                 .buttonBorderShape(.roundedRectangle(radius: Design.controlCornerRadius))
                 .tint(isTargetReachedToday ? Color.secondary : Color.accentColor)
 
-                if habit.frequency == .weekly {
+                if habit.frequency.usesPeriodTarget {
                     progressRow(
-                        value: min(1, Double(weekCount) / Double(max(habit.timesPerWeek, 1))),
-                        label: "\(weekCount)/\(habit.timesPerWeek) validations cette semaine"
+                        value: min(1, Double(periodCompletionCount) / Double(max(habit.effectivePeriodTarget, 1))),
+                        label: "\(periodCompletionCount)/\(habit.effectivePeriodTarget) validations \(periodLabel)"
                     )
                 } else if habit.clampedDailyTarget > 1 {
                     progressRow(
@@ -283,12 +288,12 @@ struct HabitDetailView: View {
 
     private var todayActionTitle: String {
         if isTargetReachedToday {
-            return habit.frequency == .weekly
+            return habit.frequency.usesPeriodTarget
                 ? "Annuler la dernière validation"
                 : "Annuler la validation du jour"
         }
-        if habit.frequency == .weekly {
-            return "Valider (\(weekCount)/\(habit.timesPerWeek))"
+        if habit.frequency.usesPeriodTarget {
+            return "Valider (\(periodCompletionCount)/\(habit.effectivePeriodTarget))"
         }
         if habit.clampedDailyTarget > 1 {
             return "Ajouter une validation (\(todayCount)/\(habit.clampedDailyTarget))"
@@ -345,7 +350,7 @@ struct HabitDetailView: View {
 
                 Button(action: toggleToday) {
                     Label(
-                        habit.frequency == .weekly
+                        habit.frequency.usesPeriodTarget
                             ? "Annuler la dernière validation"
                             : "Annuler la validation du jour",
                         systemImage: "arrow.uturn.backward.circle"
@@ -462,6 +467,23 @@ struct HabitDetailView: View {
             return value > 1 ? "jours consécutifs" : "jour consécutif"
         case .weeks:
             return value > 1 ? "semaines consécutives" : "semaine consécutive"
+        case .months:
+            return value > 1 ? "mois consécutifs" : "mois consécutif"
+        case .cycles:
+            return value > 1 ? "cycles consécutifs" : "cycle consécutif"
+        }
+    }
+
+    private var periodLabel: String {
+        switch habit.frequency {
+        case .weekly:
+            return "cette semaine"
+        case .everyNWeeks:
+            return "sur ce cycle"
+        case .monthly:
+            return "ce mois-ci"
+        case .daily, .specificDays:
+            return "aujourd'hui"
         }
     }
 
@@ -528,7 +550,7 @@ struct HabitDetailView: View {
 
     private func heatmapCell(for day: Date) -> some View {
         let count = habit.completionCount(on: day, calendar: calendar)
-        let target = habit.frequency == .weekly ? 1 : habit.clampedDailyTarget
+        let target = habit.frequency.usesPeriodTarget ? 1 : habit.clampedDailyTarget
         let completed = count >= target
         let partial = count > 0 && !completed
         let due = habit.isDue(on: day, now: now)
@@ -687,6 +709,7 @@ struct HabitDetailView: View {
                     Haptics.success()
                 }
                 if habit.timerRunningSince == nil {
+                    LiveActivityManager.shared.sync(for: habit)
                     refreshNotifications()
                 }
             } catch {
@@ -709,6 +732,7 @@ struct HabitDetailView: View {
             withAnimation(.snappy(duration: 0.2)) {
                 now = .now
             }
+            LiveActivityManager.shared.sync(for: habit)
             refreshNotifications()
         } catch {
             activeAlert = .error(error.localizedDescription)
@@ -781,6 +805,7 @@ struct HabitDetailView: View {
 
     private func deleteHabit() {
         NotificationService.shared.cancel(for: habit.id)
+        LiveActivityManager.shared.end(for: habit)
         do {
             isDeleted = true
             try HabitService(context: context).delete(habit)

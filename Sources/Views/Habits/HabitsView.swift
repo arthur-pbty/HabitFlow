@@ -230,8 +230,8 @@ private struct HabitListRow: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(.orange.opacity(0.12), in: Capsule())
-            } else if habit.frequency == .weekly {
-                Text("\(habit.completionsThisWeek(now: now))/\(habit.timesPerWeek)")
+            } else if habit.frequency.usesPeriodTarget {
+                Text("\(habit.periodCompletionCount(containing: now))/\(habit.effectivePeriodTarget)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

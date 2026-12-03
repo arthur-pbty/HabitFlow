@@ -49,8 +49,12 @@ final class StatisticsCalculatorTests: XCTestCase {
         dailyTarget: Int = 1,
         completionMode: HabitCompletionMode = .simple,
         timerGoalSeconds: Int = 600,
+        cycleWeeks: Int = 1,
+        timesPerMonth: Int = 8,
         pausedAt: Date? = nil,
         pausedDays: [Date] = [],
+        excludedDays: Set<Date> = [],
+        vacations: [HabitVacation] = [],
         completions: [Date] = [],
         completionCounts: [Date: Int]? = nil
     ) -> HabitSnapshot {
@@ -62,8 +66,12 @@ final class StatisticsCalculatorTests: XCTestCase {
             completionMode: completionMode,
             dailyTarget: dailyTarget,
             timerGoalSeconds: timerGoalSeconds,
+            cycleWeeks: cycleWeeks,
+            timesPerMonth: timesPerMonth,
             pausedAt: pausedAt,
             pausedDays: Set(pausedDays),
+            excludedDays: excludedDays,
+            vacations: vacations,
             completions: Set(completions),
             completionCounts: completionCounts
         )
@@ -538,5 +546,110 @@ final class StatisticsCalculatorTests: XCTestCase {
 
         XCTAssertFalse(engine.isDue(habit, on: day(2026, 6, 5), now: noons(2026, 6, 3)))
         XCTAssertTrue(engine.isDue(habit, on: day(2026, 6, 3), now: noons(2026, 6, 3)))
+    }
+
+    // MARK: - Cycles et mois
+
+    func testEveryNWeeksUsesTheCycleTarget() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            frequency: .everyNWeeks,
+            target: 4,
+            cycleWeeks: 2,
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2),
+                day(2026, 6, 3), day(2026, 6, 4)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 15))
+
+        XCTAssertEqual(stats.streakUnit, .cycles)
+        XCTAssertEqual(stats.currentStreak, 1)
+        XCTAssertEqual(stats.bestStreak, 1)
+        XCTAssertEqual(stats.successes, 4)
+        XCTAssertEqual(stats.opportunities, 8)
+        XCTAssertEqual(stats.successRate, 0.5, accuracy: 0.0001)
+    }
+
+    func testMonthlyTargetAndMonthlyReport() {
+        let habit = snapshot(
+            created: day(2026, 7, 1),
+            frequency: .monthly,
+            timesPerMonth: 5,
+            completions: (1...5).map { day(2026, 7, $0) }
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 7, 20))
+
+        XCTAssertEqual(stats.streakUnit, .months)
+        XCTAssertEqual(stats.currentStreak, 1)
+        XCTAssertEqual(stats.successes, 5)
+        XCTAssertEqual(stats.opportunities, 5)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+
+        let months = calculator().monthlyActivity(for: [habit], months: 2, now: noons(2026, 7, 20))
+        XCTAssertEqual(months.count, 2)
+        XCTAssertEqual(months.last?.completed, 5)
+        XCTAssertEqual(months.last?.expected, 5)
+        if let lastFraction = months.last?.fraction {
+            XCTAssertEqual(lastFraction, 1, accuracy: 0.0001)
+        } else {
+            XCTFail("Le rapport mensuel doit contenir au moins un mois.")
+        }
+    }
+
+    func testExcludedDayIsNotAnOpportunity() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            excludedDays: [day(2026, 6, 3)],
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2),
+                day(2026, 6, 4), day(2026, 6, 5)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 5))
+
+        XCTAssertEqual(stats.opportunities, 4)
+        XCTAssertEqual(stats.successes, 4)
+        XCTAssertEqual(stats.currentStreak, 4)
+        XCTAssertEqual(stats.bestStreak, 4)
+    }
+
+    func testVacationDaysAreNeutral() {
+        let vacation = HabitVacation(
+            start: day(2026, 6, 3),
+            end: day(2026, 6, 4),
+            calendar: calendar
+        )
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            vacations: [vacation],
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2), day(2026, 6, 5)
+            ]
+        )
+        let stats = calculator().statistics(for: habit, now: noons(2026, 6, 5))
+
+        XCTAssertEqual(stats.opportunities, 3)
+        XCTAssertEqual(stats.successes, 3)
+        XCTAssertEqual(stats.currentStreak, 3)
+        XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
+    }
+
+    func testWeekdaySuccessAggregatesByWeekday() {
+        let habit = snapshot(
+            created: day(2026, 6, 1),
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2), day(2026, 6, 3), day(2026, 6, 8)
+            ]
+        )
+        let weekdays = calculator().weekdaySuccess(for: [habit], days: 8, now: noons(2026, 6, 8))
+
+        let monday = weekdays.first { $0.weekday == .monday }
+        let thursday = weekdays.first { $0.weekday == .thursday }
+
+        XCTAssertEqual(monday?.completed, 2)
+        XCTAssertEqual(monday?.expected, 2)
+        XCTAssertEqual(thursday?.completed, 0)
+        XCTAssertEqual(thursday?.expected, 1)
     }
 }

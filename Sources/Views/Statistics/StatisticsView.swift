@@ -30,6 +30,8 @@ struct StatisticsView: View {
                     progressionSection
                     activitySection
                     weeklyChartSection
+                    weekdaySection
+                    monthlySection
                     habitBreakdownSection
                 }
             }
@@ -159,6 +161,7 @@ struct StatisticsView: View {
                 Picker("Période", selection: chartDaysBinding) {
                     Text("7 jours").tag(7)
                     Text("30 jours").tag(30)
+                    Text("90 jours").tag(90)
                 }
                 .pickerStyle(.segmented)
 
@@ -248,6 +251,98 @@ struct StatisticsView: View {
         }
     }
 
+    // MARK: - Jours de la semaine
+
+    private var weekdaySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Réussite par jour", detail: "Sur \(model.chartDays) jours")
+
+            VStack(alignment: .leading, spacing: 12) {
+                Chart(model.weekdaySuccess) { day in
+                    BarMark(
+                        x: .value("Jour", day.weekday.shortName),
+                        y: .value("Réussite", day.rate)
+                    )
+                    .foregroundStyle(Color.accentColor.gradient)
+                    .cornerRadius(4)
+                }
+                .chartYScale(domain: 0...1)
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let rate = value.as(Double.self) {
+                                Text("\(Int((rate * 100).rounded())) %")
+                            }
+                        }
+                    }
+                }
+                .frame(height: 150)
+                .accessibilityLabel("Taux de réussite par jour de la semaine")
+
+                Text("Chaque barre indique la part des occasions validées ce jour-là. Les jours sans occasion prévue sont ignorés.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .cardBackground()
+        }
+    }
+
+    // MARK: - Rapport mensuel
+
+    private var monthlySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Rapport mensuel", detail: "Six derniers mois")
+
+            VStack(alignment: .leading, spacing: 12) {
+                Chart(model.monthlyActivity) { month in
+                    BarMark(
+                        x: .value("Mois", month.monthStart, unit: .month),
+                        y: .value("Réussite", month.fraction)
+                    )
+                    .foregroundStyle(Color.accentColor.gradient)
+                    .cornerRadius(4)
+                }
+                .chartYScale(domain: 0...1)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 6)) {
+                        AxisTick()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated))
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let rate = value.as(Double.self) {
+                                Text("\(Int((rate * 100).rounded())) %")
+                            }
+                        }
+                    }
+                }
+                .frame(height: 150)
+                .accessibilityLabel("Taux de réussite des six derniers mois")
+
+                VStack(spacing: 8) {
+                    ForEach(model.monthlyActivity) { month in
+                        HStack(spacing: 8) {
+                            Text(AppFormatters.monthYear(month.monthStart))
+                                .font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(month.completed)/\(month.expected)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Text(AppFormatters.percentage(month.fraction))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .frame(width: 48, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+            .cardBackground()
+        }
+    }
+
     // MARK: - Détail par habitude
 
     private var habitBreakdownSection: some View {
@@ -306,7 +401,7 @@ struct StatisticsView: View {
     }
 
     private func detailLine(for row: HabitStatRow) -> String {
-        let unit = row.stats.streakUnit == .weeks ? "sem." : "j"
+        let unit = row.stats.streakUnit.short
         var parts = [
             "\(row.stats.totalCompletions) validation\(row.stats.totalCompletions > 1 ? "s" : "")",
             "série \(row.stats.currentStreak) \(unit)",

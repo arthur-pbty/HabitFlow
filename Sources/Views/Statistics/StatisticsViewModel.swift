@@ -20,6 +20,8 @@ final class StatisticsViewModel {
     var aggregate: AggregateStatistics = .empty
     var dailyActivity: [DayActivity] = []
     var weeklyActivity: [WeekActivity] = []
+    var monthlyActivity: [MonthActivity] = []
+    var weekdaySuccess: [WeekdaySuccess] = []
     var habitRows: [HabitStatRow] = []
     var chartDays = 7
     var lastRefresh = Date.now
@@ -32,6 +34,8 @@ final class StatisticsViewModel {
         aggregate = calculator.aggregate(snapshots, now: now)
         dailyActivity = calculator.dailyActivity(for: snapshots, days: chartDays, now: now)
         weeklyActivity = calculator.weeklyActivity(for: snapshots, weeks: 8, now: now)
+        monthlyActivity = calculator.monthlyActivity(for: snapshots, months: 6, now: now)
+        weekdaySuccess = calculator.weekdaySuccess(for: snapshots, days: chartDays, now: now)
 
         habitRows = habits
             .map { habit in

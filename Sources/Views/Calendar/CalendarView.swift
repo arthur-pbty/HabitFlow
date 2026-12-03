@@ -62,13 +62,13 @@ struct CalendarView: View {
 
             for snapshot in snapshots {
                 if engine.isDue(snapshot, on: day, now: model.now) {
-                    expected += snapshot.frequency == .weekly
+                    expected += snapshot.frequency.usesPeriodTarget
                         ? 1
                         : snapshot.clampedDailyTarget
                 }
                 let count = snapshot.completionCount(on: day)
                 if count > 0 {
-                    completed += snapshot.frequency == .weekly
+                    completed += snapshot.frequency.usesPeriodTarget
                         ? 1
                         : min(count, snapshot.clampedDailyTarget)
                 }
@@ -321,9 +321,9 @@ struct CalendarView: View {
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(habit.scheduleDescription)
-                    if habit.frequency == .weekly {
+                    if habit.frequency.usesPeriodTarget {
                         Text("·")
-                        Text("\(habit.completionsThisWeek(now: model.selectedDate, calendar: calendar))/\(habit.timesPerWeek) cette semaine")
+                        Text("\(habit.periodCompletionCount(containing: model.selectedDate, calendar: calendar))/\(habit.effectivePeriodTarget) \(habit.periodLabel)")
                     } else if habit.clampedDailyTarget > 1 {
                         Text("·")
                         Text("\(habit.completionCount(on: model.selectedDate, calendar: calendar))/\(habit.clampedDailyTarget)")

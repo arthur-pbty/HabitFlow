@@ -41,8 +41,8 @@ struct HabitService {
         guard day <= today else { throw HabitServiceError.futureDate }
 
         if habit.isTargetReached(on: day, calendar: calendar) {
-            if habit.frequency == .weekly {
-                removeLastCompletion(for: habit, inWeekContaining: day)
+            if habit.frequency.usesPeriodTarget {
+                removeLastCompletion(for: habit, inPeriodContaining: day)
             } else {
                 removeDayCompletions(for: habit, on: day)
             }
@@ -85,8 +85,8 @@ struct HabitService {
             }
         } else {
             guard habit.isTargetReached(on: date, calendar: calendar) else { return }
-            if habit.frequency == .weekly {
-                removeLastCompletion(for: habit, inWeekContaining: date)
+            if habit.frequency.usesPeriodTarget {
+                removeLastCompletion(for: habit, inPeriodContaining: date)
             } else {
                 removeDayCompletions(for: habit, on: date)
             }
@@ -161,11 +161,11 @@ struct HabitService {
     /// Temps maximal cumulable pour une journée.
     func maximumTimerSeconds(for habit: Habit, on date: Date) -> Int {
         let goal = habit.effectiveTimerGoalSeconds
-        if habit.frequency == .weekly {
-            let weekCount = habit.completionCountThisWeek(now: date, calendar: calendar)
+        if habit.frequency.usesPeriodTarget {
+            let periodCount = habit.periodCompletionCount(containing: date, calendar: calendar)
             let todayCount = habit.completionCount(on: date, calendar: calendar)
-            let otherDays = max(0, weekCount - todayCount)
-            let remaining = max(0, habit.timesPerWeek - otherDays)
+            let otherDays = max(0, periodCount - todayCount)
+            let remaining = max(0, habit.effectivePeriodTarget - otherDays)
             return remaining * goal
         }
         return habit.clampedDailyTarget * goal
@@ -211,10 +211,10 @@ struct HabitService {
         let existing = completions(for: habit, on: day).sorted { $0.createdAt < $1.createdAt }
 
         let maximumCount: Int
-        if habit.frequency == .weekly {
-            let weekCount = habit.completionCountThisWeek(now: day, calendar: calendar)
-            let otherDays = max(0, weekCount - existing.count)
-            maximumCount = max(0, habit.timesPerWeek - otherDays)
+        if habit.frequency.usesPeriodTarget {
+            let periodCount = habit.periodCompletionCount(containing: day, calendar: calendar)
+            let otherDays = max(0, periodCount - existing.count)
+            maximumCount = max(0, habit.effectivePeriodTarget - otherDays)
         } else {
             maximumCount = habit.clampedDailyTarget
         }
@@ -258,9 +258,9 @@ struct HabitService {
         }
     }
 
-    /// Retire la dernière validation de la semaine et ajuste le minuteur.
-    private func removeLastCompletion(for habit: Habit, inWeekContaining date: Date) {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else {
+    /// Retire la dernière validation de la période et ajuste le minuteur.
+    private func removeLastCompletion(for habit: Habit, inPeriodContaining date: Date) {
+        guard let interval = habit.periodInterval(containing: date, calendar: calendar) else {
             return
         }
         let day = calendar.startOfDay(for: date)

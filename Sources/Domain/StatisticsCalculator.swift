@@ -3,9 +3,26 @@ import Foundation
 enum StreakUnit: String, Hashable, Sendable {
     case days
     case weeks
+    case months
+    case cycles
 
-    var singular: String { self == .days ? "jour" : "semaine" }
-    var short: String { self == .days ? "j" : "sem." }
+    var singular: String {
+        switch self {
+        case .days: "jour"
+        case .weeks: "semaine"
+        case .months: "mois"
+        case .cycles: "cycle"
+        }
+    }
+
+    var short: String {
+        switch self {
+        case .days: "j"
+        case .weeks: "sem."
+        case .months: "mois"
+        case .cycles: "cycles"
+        }
+    }
 }
 
 struct HabitStatistics: Equatable, Sendable {
@@ -44,6 +61,31 @@ struct WeekActivity: Identifiable, Equatable, Sendable {
     let completed: Int
     let expected: Int
     var id: Date { weekStart }
+}
+
+struct MonthActivity: Identifiable, Equatable, Sendable {
+    let monthStart: Date
+    let completed: Int
+    let expected: Int
+    var id: Date { monthStart }
+
+    var fraction: Double {
+        guard expected > 0 else { return 0 }
+        return min(1, max(0, Double(completed) / Double(expected)))
+    }
+}
+
+struct WeekdaySuccess: Identifiable, Equatable, Sendable {
+    let weekday: Weekday
+    let completed: Int
+    let expected: Int
+
+    var id: Int { weekday.rawValue }
+
+    var rate: Double {
+        guard expected > 0 else { return 0 }
+        return min(1, max(0, Double(completed) / Double(expected)))
+    }
 }
 
 struct AggregateStatistics: Equatable, Sendable {
@@ -93,12 +135,50 @@ struct StatisticsCalculator: Sendable {
                 totalCompletions: total
             )
         case .weekly:
-            return weekBasedStatistics(
+            return periodBasedStatistics(
                 for: habit,
                 created: created,
                 end: effectiveEnd,
                 today: today,
-                totalCompletions: total
+                totalCompletions: total,
+                unit: .weeks,
+                target: habit.weeklyTarget,
+                periodStart: { weekStart(containing: $0) },
+                nextPeriod: {
+                    calendar.date(byAdding: .weekOfYear, value: 1, to: $0) ?? $0
+                }
+            )
+        case .everyNWeeks:
+            return periodBasedStatistics(
+                for: habit,
+                created: created,
+                end: effectiveEnd,
+                today: today,
+                totalCompletions: total,
+                unit: .cycles,
+                target: habit.clampedCycleTarget,
+                periodStart: { habit.cycleStart(containing: $0, calendar: calendar) },
+                nextPeriod: {
+                    calendar.date(
+                        byAdding: .weekOfYear,
+                        value: habit.clampedCycleWeeks,
+                        to: $0
+                    ) ?? $0
+                }
+            )
+        case .monthly:
+            return periodBasedStatistics(
+                for: habit,
+                created: created,
+                end: effectiveEnd,
+                today: today,
+                totalCompletions: total,
+                unit: .months,
+                target: habit.clampedMonthlyTarget,
+                periodStart: { monthStart(containing: $0) },
+                nextPeriod: {
+                    calendar.date(byAdding: .month, value: 1, to: $0) ?? $0
+                }
             )
         }
     }
@@ -118,7 +198,7 @@ struct StatisticsCalculator: Sendable {
 
         let target = habit.clampedDailyTarget
         let completedUnits = expectedDays.reduce(0) { partial, day in
-            partial + min(habit.completionCount(on: day), target)
+            partial + min(habit.completionCount(on: day, calendar: calendar), target)
         }
         let opportunities = expectedDays.count * target
         let rate = opportunities > 0
@@ -128,7 +208,7 @@ struct StatisticsCalculator: Sendable {
 
         let graceToday = habit.pausedAt == nil && end == today
         let isDayComplete: (Date) -> Bool = { day in
-            habit.completionCount(on: day) >= target
+            habit.completionCount(on: day, calendar: calendar) >= target
         }
 
         var current = 0
@@ -165,80 +245,93 @@ struct StatisticsCalculator: Sendable {
         )
     }
 
-    private func weekBasedStatistics(
+    /// Calcule les statistiques d'une habitude dont l'objectif porte sur une
+    /// période (semaine, cycle de plusieurs semaines ou mois).
+    ///
+    /// Une période interrompue par une pause, une exception ou des vacances
+    /// reste neutre tant que son objectif n'est pas atteint : elle ne casse
+    /// pas la série et n'ajoute pas d'occasion manquée.
+    private func periodBasedStatistics(
         for habit: HabitSnapshot,
         created: Date,
         end: Date,
         today: Date,
-        totalCompletions: Int
+        totalCompletions: Int,
+        unit: StreakUnit,
+        target: Int,
+        periodStart: (Date) -> Date,
+        nextPeriod: (Date) -> Date
     ) -> HabitStatistics {
-        let createdWeek = weekStart(containing: created)
-        let currentWeek = weekStart(containing: end)
-        let target = habit.weeklyTarget
+        let firstPeriod = periodStart(created)
+        let currentPeriod = periodStart(end)
 
-        struct WeekBucket {
+        struct PeriodBucket {
             let start: Date
             let successes: Int
         }
 
-        var buckets: [WeekBucket] = []
-        var cursor = createdWeek
+        var buckets: [PeriodBucket] = []
+        var cursor = firstPeriod
         var guardCounter = 0
 
-        while cursor <= currentWeek, guardCounter < 1_000 {
-            let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) ?? cursor
-            let weekEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
+        while cursor <= currentPeriod, guardCounter < 2_000 {
+            let next = nextPeriod(cursor)
+            guard next > cursor else { break }
             let activeStart = max(cursor, created)
+            let periodEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
 
-            let inWeek = habit.completionCounts.reduce(0) { partial, entry in
+            let inPeriod = habit.completionCounts.reduce(0) { partial, entry in
                 guard entry.key >= activeStart, entry.key < next, entry.key <= end else {
                     return partial
                 }
                 return partial + max(0, entry.value)
             }
-            let successes = min(inWeek, target)
+            let successes = min(inPeriod, target)
 
-            // Une semaine interrompue par une pause reste neutre si son
-            // objectif n'a pas été atteint : elle ne casse pas la série et
-            // n'ajoute pas d'occasion manquée.
-            let scanEnd = min(weekEnd, today)
-            var hasPausedDay = false
+            // La période est suspendue si elle contient un jour de pause, une
+            // exception ou une vacance. On ne scanne que les jours écoulés.
+            let scanEnd = min(periodEnd, today)
+            var isSuspended = false
             var day = activeStart
             while day <= scanEnd {
-                if habit.pausedDays.contains(day) {
-                    hasPausedDay = true
+                if habit.pausedDays.contains(day)
+                    || habit.isExcluded(on: day, calendar: calendar) {
+                    isSuspended = true
                     break
                 }
-                day = calendar.date(byAdding: .day, value: 1, to: day) ?? scanEnd
+                guard let following = calendar.date(byAdding: .day, value: 1, to: day) else {
+                    break
+                }
+                day = following
             }
 
-            if successes < target, hasPausedDay {
+            if successes < target, isSuspended {
                 cursor = next
                 guardCounter += 1
                 continue
             }
 
-            buckets.append(WeekBucket(start: cursor, successes: successes))
+            buckets.append(PeriodBucket(start: cursor, successes: successes))
             cursor = next
             guardCounter += 1
         }
 
         guard !buckets.isEmpty else {
-            return HabitStatistics(totalCompletions: totalCompletions, streakUnit: .weeks)
+            return HabitStatistics(totalCompletions: totalCompletions, streakUnit: unit)
         }
 
         let successes = buckets.reduce(0) { $0 + $1.successes }
         let opportunities = buckets.count * target
         let rate = opportunities > 0 ? min(1, Double(successes) / Double(opportunities)) : 0
 
-        let graceCurrentWeek = habit.pausedAt == nil && currentWeek == weekStart(containing: today)
+        let graceCurrentPeriod = habit.pausedAt == nil && currentPeriod == periodStart(today)
 
         var current = 0
         for bucket in buckets.reversed() {
-            if bucket.start == currentWeek {
+            if bucket.start == currentPeriod {
                 if bucket.successes >= target {
                     current += 1
-                } else if !graceCurrentWeek {
+                } else if !graceCurrentPeriod {
                     break
                 }
             } else if bucket.successes >= target {
@@ -251,7 +344,7 @@ struct StatisticsCalculator: Sendable {
         var best = 0
         var run = 0
         for bucket in buckets {
-            let inProgress = bucket.start == currentWeek && graceCurrentWeek
+            let inProgress = bucket.start == currentPeriod && graceCurrentPeriod
             if bucket.successes >= target {
                 run += 1
                 best = max(best, run)
@@ -267,7 +360,7 @@ struct StatisticsCalculator: Sendable {
             bestStreak: best,
             opportunities: opportunities,
             successes: successes,
-            streakUnit: .weeks
+            streakUnit: unit
         )
     }
 
@@ -385,30 +478,59 @@ struct StatisticsCalculator: Sendable {
             let days = engine.expectedDays(for: habit, from: periodStart, through: periodEnd)
             let target = habit.clampedDailyTarget
             let completed = days.reduce(0) { partial, day in
-                partial + min(habit.completionCount(on: day), target)
+                partial + min(habit.completionCount(on: day, calendar: calendar), target)
             }
             return ProgressSummary(completed: completed, expected: days.count * target)
-        case .weekly:
+        case .weekly, .everyNWeeks, .monthly:
+            let bucketStart: (Date) -> Date
+            let nextBucket: (Date) -> Date
+            let target: Int
+
+            switch habit.frequency {
+            case .everyNWeeks:
+                bucketStart = { habit.cycleStart(containing: $0, calendar: calendar) }
+                nextBucket = {
+                    calendar.date(
+                        byAdding: .weekOfYear,
+                        value: habit.clampedCycleWeeks,
+                        to: $0
+                    ) ?? $0
+                }
+                target = habit.clampedCycleTarget
+            case .monthly:
+                bucketStart = { monthStart(containing: $0) }
+                nextBucket = {
+                    calendar.date(byAdding: .month, value: 1, to: $0) ?? $0
+                }
+                target = habit.clampedMonthlyTarget
+            default:
+                bucketStart = { weekStart(containing: $0) }
+                nextBucket = {
+                    calendar.date(byAdding: .weekOfYear, value: 1, to: $0) ?? $0
+                }
+                target = habit.weeklyTarget
+            }
+
             var completed = 0
             var expected = 0
-            var cursor = weekStart(containing: periodStart)
+            var cursor = bucketStart(periodStart)
             var guardCounter = 0
-            let target = habit.weeklyTarget
 
-            while cursor <= periodEnd, guardCounter < 1_000 {
-                let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) ?? cursor
-                let weekEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
+            while cursor <= periodEnd, guardCounter < 2_000 {
+                let next = nextBucket(cursor)
+                guard next > cursor else { break }
+                let bucketEnd = calendar.date(byAdding: .day, value: -1, to: next) ?? next
                 let clippedStart = max(cursor, periodStart)
-                let clippedEnd = min(weekEnd, periodEnd)
+                let clippedEnd = min(bucketEnd, periodEnd)
                 if clippedStart <= clippedEnd {
-                    let inWeek = habit.completionCounts.reduce(0) { partial, entry in
+                    let inPeriod = habit.completionCounts.reduce(0) { partial, entry in
                         guard entry.key >= clippedStart, entry.key <= clippedEnd else {
                             return partial
                         }
                         return partial + max(0, entry.value)
                     }
                     expected += target
-                    completed += min(inWeek, target)
+                    completed += min(inPeriod, target)
                 }
                 cursor = next
                 guardCounter += 1
@@ -426,7 +548,9 @@ struct StatisticsCalculator: Sendable {
 
         return (0..<count).reversed().compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let completed = habits.filter { $0.isCompleted(on: day) }.count
+            let completed = habits.filter {
+                $0.isCompleted(on: day, calendar: calendar)
+            }.count
             let expected = habits.filter { engine.isDue($0, on: day, now: now) }.count
             return DayActivity(date: day, completed: completed, expected: expected)
         }
@@ -443,6 +567,53 @@ struct StatisticsCalculator: Sendable {
             else { return nil }
             let summary = progress(for: habits, in: interval, now: now)
             return WeekActivity(weekStart: start, completed: summary.completed, expected: summary.expected)
+        }
+    }
+
+    /// Activité mensuelle sur les derniers mois, pour le rapport mensuel.
+    func monthlyActivity(for habits: [HabitSnapshot], months: Int, now: Date = .now) -> [MonthActivity] {
+        let today = calendar.startOfDay(for: now)
+        let currentMonth = monthStart(containing: today)
+        let count = max(1, months)
+
+        return (0..<count).reversed().compactMap { offset in
+            guard let start = calendar.date(byAdding: .month, value: -offset, to: currentMonth),
+                  let interval = calendar.dateInterval(of: .month, for: start)
+            else { return nil }
+            let summary = progress(for: habits, in: interval, now: now)
+            return MonthActivity(monthStart: start, completed: summary.completed, expected: summary.expected)
+        }
+    }
+
+    /// Réussite par jour de la semaine sur une fenêtre glissante.
+    func weekdaySuccess(for habits: [HabitSnapshot], days: Int, now: Date = .now) -> [WeekdaySuccess] {
+        let today = calendar.startOfDay(for: now)
+        let engine = SchedulingEngine(calendar: calendar)
+        let count = max(1, days)
+
+        var completed: [Weekday: Int] = [:]
+        var expected: [Weekday: Int] = [:]
+
+        for offset in 0..<count {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else {
+                continue
+            }
+            let weekday = engine.weekday(for: day)
+            for habit in habits {
+                guard engine.isDue(habit, on: day, now: now) else { continue }
+                expected[weekday, default: 0] += 1
+                if habit.isCompleted(on: day, calendar: calendar) {
+                    completed[weekday, default: 0] += 1
+                }
+            }
+        }
+
+        return Weekday.mondayFirst.map { weekday in
+            WeekdaySuccess(
+                weekday: weekday,
+                completed: completed[weekday] ?? 0,
+                expected: expected[weekday] ?? 0
+            )
         }
     }
 

@@ -47,6 +47,15 @@ final class Habit {
     /// toutes les versions de SwiftData.
     var pausedDaysData: Data?
 
+    /// Nombre de semaines d'un cycle pour la fréquence `everyNWeeks`.
+    var cycleWeeks: Int = 1
+    /// Nombre de validations attendues par mois pour la fréquence `monthly`.
+    var timesPerMonth: Int = 8
+    /// Jours d'exception, exclus des occasions prévues (JSON).
+    var exceptionDaysData: Data?
+    /// Périodes de vacances ou de suspension programmée (JSON).
+    var vacationsData: Data?
+
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
 
@@ -75,7 +84,11 @@ final class Habit {
         timerProgress: [Date: Int] = [:],
         letterIcon: String = "",
         pausedAt: Date? = nil,
-        pausedDays: Set<Date> = []
+        pausedDays: Set<Date> = [],
+        cycleWeeks: Int = 1,
+        timesPerMonth: Int = 8,
+        exceptionDays: Set<Date> = [],
+        vacations: [HabitVacation] = []
     ) {
         self.id = id
         self.name = name
@@ -87,7 +100,9 @@ final class Habit {
         self.sortOrder = sortOrder
         self.frequencyRawValue = frequency.rawValue
         self.weekdaysMask = weekdays.reduce(0) { $0 | (1 << $1.rawValue) }
-        self.timesPerWeek = min(max(timesPerWeek, 1), 7)
+        let boundedWeeks = min(max(cycleWeeks, 1), HabitSnapshot.maxCycleWeeks)
+        let maximumTarget = frequency == .everyNWeeks ? 7 * boundedWeeks : 7
+        self.timesPerWeek = min(max(timesPerWeek, 1), maximumTarget)
         self.goal = goal
         self.reminderEnabled = reminderEnabled
         self.reminderHour = reminderHour
@@ -107,6 +122,10 @@ final class Habit {
         )
         self.pausedAt = pausedAt
         self.pausedDaysData = Self.encodePausedDays(pausedDays)
+        self.cycleWeeks = boundedWeeks
+        self.timesPerMonth = min(max(timesPerMonth, 1), HabitSnapshot.maxMonthlyTarget)
+        self.exceptionDaysData = Self.encodePausedDays(exceptionDays)
+        self.vacationsData = try? JSONEncoder().encode(vacations)
     }
 }
 
@@ -146,6 +165,44 @@ extension Habit {
         )
     }
 
+    /// Nombre de semaines d'un cycle, borné.
+    var clampedCycleWeeks: Int {
+        min(max(cycleWeeks, 1), HabitSnapshot.maxCycleWeeks)
+    }
+
+    /// Nombre de validations mensuelles visé, borné.
+    var clampedTimesPerMonth: Int {
+        min(max(timesPerMonth, 1), HabitSnapshot.maxMonthlyTarget)
+    }
+
+    /// Objectif de la période en cours selon la fréquence.
+    var effectivePeriodTarget: Int {
+        switch frequency {
+        case .daily, .specificDays:
+            return clampedDailyTarget
+        case .weekly:
+            return min(max(timesPerWeek, 1), 7)
+        case .everyNWeeks:
+            return min(max(timesPerWeek, 1), 7 * clampedCycleWeeks)
+        case .monthly:
+            return clampedTimesPerMonth
+        }
+    }
+
+    /// Libellé de la période en cours, pour les compteurs de progression.
+    var periodLabel: String {
+        switch frequency {
+        case .weekly:
+            return "cette semaine"
+        case .everyNWeeks:
+            return "sur ce cycle"
+        case .monthly:
+            return "ce mois-ci"
+        case .daily, .specificDays:
+            return "aujourd'hui"
+        }
+    }
+
     var isPaused: Bool { pausedAt != nil }
 
     var displayLetter: String {
@@ -163,6 +220,97 @@ extension Habit {
         set {
             pausedDaysData = Self.encodePausedDays(newValue)
         }
+    }
+
+    /// Jours d'exception exclus des occasions prévues.
+    var exceptionDays: Set<Date> {
+        get {
+            guard let exceptionDaysData,
+                  let dates = try? JSONDecoder().decode([Date].self, from: exceptionDaysData)
+            else { return [] }
+            return Set(dates.map { Calendar.habitFlow.startOfDay(for: $0) })
+        }
+        set {
+            exceptionDaysData = Self.encodePausedDays(newValue)
+        }
+    }
+
+    /// Périodes de vacances ou de suspension programmée.
+    var vacations: [HabitVacation] {
+        get {
+            guard let vacationsData,
+                  let periods = try? JSONDecoder().decode([HabitVacation].self, from: vacationsData)
+            else { return [] }
+            return periods.sorted { $0.start < $1.start }
+        }
+        set {
+            vacationsData = try? JSONEncoder().encode(newValue.sorted { $0.start < $1.start })
+        }
+    }
+
+    /// Indique si un jour est volontairement exclu (exception ou vacance).
+    func isExcluded(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        if exceptionDays.contains(day) { return true }
+        return vacations.contains { $0.contains(day, calendar: calendar) }
+    }
+
+    /// Début du cycle de plusieurs semaines contenant une date.
+    func cycleStart(containing date: Date, calendar: Calendar = .habitFlow) -> Date {
+        let anchor = calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
+            ?? calendar.startOfDay(for: createdAt)
+        let week = calendar.dateInterval(of: .weekOfYear, for: date)?.start
+            ?? calendar.startOfDay(for: date)
+        let weeks = calendar.dateComponents([.weekOfYear], from: anchor, to: week).weekOfYear ?? 0
+        let index = weeks >= 0 ? weeks / clampedCycleWeeks : 0
+        return calendar.date(
+            byAdding: .weekOfYear,
+            value: index * clampedCycleWeeks,
+            to: anchor
+        ) ?? week
+    }
+
+    /// Intervalle de la période (jour, semaine, cycle ou mois) contenant une date.
+    func periodInterval(containing date: Date, calendar: Calendar = .habitFlow) -> DateInterval? {
+        let day = calendar.startOfDay(for: date)
+        switch frequency {
+        case .daily, .specificDays:
+            guard let end = calendar.date(byAdding: .day, value: 1, to: day) else {
+                return nil
+            }
+            return DateInterval(start: day, end: end)
+        case .weekly:
+            return calendar.dateInterval(of: .weekOfYear, for: date)
+        case .monthly:
+            return calendar.dateInterval(of: .month, for: date)
+        case .everyNWeeks:
+            let start = cycleStart(containing: date, calendar: calendar)
+            guard let end = calendar.date(
+                byAdding: .weekOfYear,
+                value: clampedCycleWeeks,
+                to: start
+            ) else { return nil }
+            return DateInterval(start: start, end: end)
+        }
+    }
+
+    /// Nombre de validations comprises dans la période contenant une date.
+    func periodCompletionCount(
+        containing date: Date,
+        calendar: Calendar = .habitFlow
+    ) -> Int {
+        guard let interval = periodInterval(containing: date, calendar: calendar) else {
+            return completionCount(on: date, calendar: calendar)
+        }
+        return completions.filter { interval.contains($0.day) }.count
+    }
+
+    /// Validations restantes pour la période de la date donnée.
+    func remainingCompletions(on date: Date, calendar: Calendar = .habitFlow) -> Int {
+        if frequency.usesPeriodTarget {
+            return max(0, effectivePeriodTarget - periodCompletionCount(containing: date, calendar: calendar))
+        }
+        return max(0, clampedDailyTarget - completionCount(on: date, calendar: calendar))
     }
 
     /// Temps cumulé par jour, hors minuteur en cours.
@@ -225,13 +373,17 @@ extension Habit {
             let base = description.isEmpty ? "Aucun jour sélectionné" : description
             return clampedDailyTarget > 1 ? "\(base) · \(clampedDailyTarget) fois" : base
         case .weekly:
-            return "\(timesPerWeek) fois par semaine"
+            return "\(min(max(timesPerWeek, 1), 7)) fois par semaine"
+        case .everyNWeeks:
+            return "\(effectivePeriodTarget) fois par cycle de \(clampedCycleWeeks) semaines"
+        case .monthly:
+            return "\(clampedTimesPerMonth) fois par mois"
         }
     }
 
     var reminderWeekdays: [Weekday] {
         switch frequency {
-        case .daily, .weekly:
+        case .daily, .weekly, .everyNWeeks, .monthly:
             return Weekday.mondayFirst
         case .specificDays:
             return Weekday.mondayFirst.filter { weekdays.contains($0) }
@@ -247,14 +399,6 @@ extension Habit {
     func completionCountThisWeek(now date: Date = .now, calendar: Calendar = .habitFlow) -> Int {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         return completions.filter { interval.contains($0.day) }.count
-    }
-
-    /// Validations restantes pour la période de la date donnée.
-    func remainingCompletions(on date: Date, calendar: Calendar = .habitFlow) -> Int {
-        if frequency == .weekly {
-            return max(0, timesPerWeek - completionCountThisWeek(now: date, calendar: calendar))
-        }
-        return max(0, clampedDailyTarget - completionCount(on: date, calendar: calendar))
     }
 
     var snapshot: HabitSnapshot {
@@ -274,8 +418,12 @@ extension Habit {
             completionMode: completionMode,
             dailyTarget: clampedDailyTarget,
             timerGoalSeconds: effectiveTimerGoalSeconds,
+            cycleWeeks: clampedCycleWeeks,
+            timesPerMonth: clampedTimesPerMonth,
             pausedAt: pausedAt,
             pausedDays: pausedDays,
+            excludedDays: exceptionDays,
+            vacations: vacations,
             completions: Set(counts.keys),
             completionCounts: counts,
             timerSeconds: timerProgress
@@ -287,19 +435,19 @@ extension Habit {
     }
 
     /// Une journée est terminée lorsque son objectif quotidien est atteint.
-    /// Pour une habitude hebdomadaire, une validation suffit à marquer la
-    /// journée, l'objectif restant évalué sur la semaine.
+    /// Pour une fréquence à objectif de période, une validation suffit à
+    /// marquer la journée, l'objectif restant évalué sur la période.
     func isCompleted(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
-        if frequency == .weekly {
+        if frequency.usesPeriodTarget {
             return completionCount(on: date, calendar: calendar) > 0
         }
         return completionCount(on: date, calendar: calendar) >= clampedDailyTarget
     }
 
-    /// Indique si l'objectif de la période est atteint (jour ou semaine).
+    /// Indique si l'objectif de la période est atteint (jour, semaine, cycle ou mois).
     func isTargetReached(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
-        if frequency == .weekly {
-            return completionCountThisWeek(now: date, calendar: calendar) >= timesPerWeek
+        if frequency.usesPeriodTarget {
+            return periodCompletionCount(containing: date, calendar: calendar) >= effectivePeriodTarget
         }
         return completionCount(on: date, calendar: calendar) >= clampedDailyTarget
     }

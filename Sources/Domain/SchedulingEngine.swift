@@ -27,6 +27,10 @@ struct SchedulingEngine: Sendable {
         // réactivation de l'habitude.
         if habit.pausedDays.contains(day) { return false }
 
+        // Les exceptions et les vacances suspendent l'habitude sans casser
+        // les séries.
+        if habit.isExcluded(on: day, calendar: calendar) { return false }
+
         if let pausedAt = habit.pausedAt {
             let pauseDay = calendar.startOfDay(for: pausedAt)
             if day >= pauseDay { return false }
@@ -40,6 +44,12 @@ struct SchedulingEngine: Sendable {
         case .weekly:
             let previous = completionCount(inWeekContaining: day, habit: habit, before: day)
             return previous < habit.weeklyTarget
+        case .everyNWeeks:
+            let previous = completionCount(inCycleContaining: day, habit: habit, before: day)
+            return previous < habit.clampedCycleTarget
+        case .monthly:
+            let previous = completionCount(inMonthContaining: day, habit: habit, before: day)
+            return previous < habit.clampedMonthlyTarget
         }
     }
 
@@ -84,10 +94,32 @@ struct SchedulingEngine: Sendable {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
         let start = calendar.startOfDay(for: interval.start)
         let limit = calendar.startOfDay(for: day)
-        return habit.completionCounts.reduce(0) { partial, entry in
-            guard entry.key >= start, entry.key < limit else { return partial }
-            return partial + max(0, entry.value)
-        }
+        return habit.completionCount(in: DateInterval(start: start, end: max(start, limit)))
+    }
+
+    /// Nombre de validations du cycle contenant une date, avant un jour donné.
+    func completionCount(
+        inCycleContaining date: Date,
+        habit: HabitSnapshot,
+        before day: Date
+    ) -> Int {
+        let start = habit.cycleStart(containing: date, calendar: calendar)
+        let limit = calendar.startOfDay(for: day)
+        guard start < limit else { return 0 }
+        return habit.completionCount(in: DateInterval(start: start, end: limit))
+    }
+
+    /// Nombre de validations du mois contenant une date, avant un jour donné.
+    func completionCount(
+        inMonthContaining date: Date,
+        habit: HabitSnapshot,
+        before day: Date
+    ) -> Int {
+        guard let interval = calendar.dateInterval(of: .month, for: date) else { return 0 }
+        let start = calendar.startOfDay(for: interval.start)
+        let limit = calendar.startOfDay(for: day)
+        guard start < limit else { return 0 }
+        return habit.completionCount(in: DateInterval(start: start, end: limit))
     }
 
     /// Nombre de validations de la semaine, plafonné à l'objectif.
@@ -118,12 +150,16 @@ struct SchedulingEngine: Sendable {
 
     /// Version sans prise en compte de la date du jour, utile pour l'historique.
     func isExpectedDay(_ habit: HabitSnapshot, on date: Date) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        if habit.isExcluded(on: day, calendar: calendar) { return false }
+        if habit.pausedDays.contains(day) { return false }
+
         switch habit.frequency {
         case .daily:
             return true
         case .specificDays:
-            return habit.weekdays.contains(weekday(for: date))
-        case .weekly:
+            return habit.weekdays.contains(weekday(for: day))
+        case .weekly, .everyNWeeks, .monthly:
             return true
         }
     }

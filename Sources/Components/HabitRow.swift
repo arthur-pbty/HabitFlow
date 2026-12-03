@@ -57,9 +57,10 @@ struct HabitRow: View {
             parts.append(habit.scheduleDescription)
         }
         if !habit.isPaused {
-            if habit.frequency == .weekly {
+            if habit.frequency.usesPeriodTarget {
+                let count = habit.periodCompletionCount(containing: now)
                 parts.append(
-                    "\(habit.completionsThisWeek(now: now))/\(habit.timesPerWeek) cette semaine"
+                    "\(count)/\(habit.effectivePeriodTarget) \(periodLabel)"
                 )
             } else if habit.clampedDailyTarget > 1 {
                 parts.append(
@@ -86,5 +87,18 @@ struct HabitRow: View {
             parts.append(habit.goal)
         }
         return parts.joined(separator: " · ")
+    }
+
+    private var periodLabel: String {
+        switch habit.frequency {
+        case .weekly:
+            return "cette semaine"
+        case .everyNWeeks:
+            return "sur ce cycle"
+        case .monthly:
+            return "ce mois-ci"
+        case .daily, .specificDays:
+            return "aujourd'hui"
+        }
     }
 }

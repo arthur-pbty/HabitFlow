@@ -11,17 +11,19 @@ ne dépend d'aucun service externe.
 - Persistance : SwiftData
 - Graphiques : Swift Charts
 - Rappels : notifications locales via `UserNotifications`
+- Widget : WidgetKit et App Group
+- Live Activity : ActivityKit et Dynamic Island
 - Génération du projet : XcodeGen
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (29 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (34 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
 >
-> Version 1.1.0 (build 2) : minuteur, objectifs multiples, rappels avancés,
-> icônes par lettre et plage personnalisable de l'historique.
+> Version 1.2.0 (build 3) : widget « Aujourd'hui », Live Activity du minuteur,
+> actions de notification, statistiques avancées et fréquences flexibles.
 
 ## Sommaire
 
@@ -54,9 +56,12 @@ ne dépend d'aucun service externe.
 ### Habitudes
 
 - Création, modification et suppression d'habitudes.
-- Trois fréquences : quotidienne, jours précis, objectif hebdomadaire.
+- Cinq fréquences : quotidienne, jours précis, objectif hebdomadaire, toutes
+  les N semaines et objectif mensuel.
 - Objectif quotidien de 1 à 50 validations pour les habitudes quotidiennes et
-  à jours précis.
+  à jours précis. Objectif libre par cycle de 1 à 12 semaines ou par mois.
+- Jours d'exception et périodes de vacances exclus des occasions prévues, des
+  séries et des taux de réussite.
 - Deux modes de validation : simple ou minuteur.
 - Minuteur avec démarrage, pause, reprise et ajustement manuel du temps.
 - Icône SF Symbols choisie dans un catalogue rechercheable, ou lettre
@@ -73,8 +78,10 @@ ne dépend d'aucun service externe.
 - Vue d'ensemble : validations, taux de réussite, séries.
 - Les validations multiples d'une même journée sont comptées séparément.
 - Progression de la semaine et du mois.
-- Graphique d'activité sur 7 ou 30 jours (validations et occasions prévues).
-- Histogramme des huit dernières semaines.
+- Graphique d'activité sur 7, 30 ou 90 jours (validations et occasions prévues).
+- Histogramme des huit dernières semaines et rapport des six derniers mois.
+- Taux de réussite par jour de la semaine sur la fenêtre choisie.
+- Série exprimée en jours, semaines, mois ou cycles selon la fréquence.
 - Détail par habitude : taux de réussite, série, record, pause.
 
 ### Calendrier
@@ -112,14 +119,29 @@ ne dépend d'aucun service externe.
 - Jours de rappel déduits de la fréquence :
   - quotidienne : tous les jours ;
   - jours précis : uniquement les jours sélectionnés ;
-  - hebdomadaire : tous les jours, la répartition restant libre sur la semaine.
+  - hebdomadaire, cycle et mensuelle : tous les jours, la répartition restant
+    libre sur la période.
+- Les jours d'exception et les vacances ne déclenchent aucun rappel.
 - Programmation sur un horizon glissant de huit jours pour respecter la limite
   de notifications en attente d'iOS.
 - Aucune autorisation demandée au premier lancement.
+- Actions directement depuis la notification : `Valider`, `Plus tard (10 min)`
+  et, pour les habitudes à minuteur, `Démarrer le minuteur`.
 - Réalignement automatique des notifications au lancement, au retour au premier
   plan et après chaque validation.
 - Suppression des notifications lors d'une pause, d'une suppression ou d'une
   réinitialisation.
+
+### Widget et Live Activity
+
+- Widget « Aujourd'hui » en petit et moyen format : progression, habitudes
+  prévues et validation rapide d'une habitude par lien profond.
+- Instantané partagé par App Group (`group.fr.arthurp.habitflow`) : l'extension
+  ne dépend ni de SwiftData ni de l'ouverture de l'application.
+- Live Activity du minuteur sur l'écran verrouillé et dans le Dynamic Island,
+  avec temps écoulé, objectif et anneau de progression.
+- Démarrage, pause et fin automatique de la Live Activity avec le minuteur.
+- Repli propre sur un contenu d'exemple si l'instantané partagé est absent.
 
 ### Interface
 
@@ -139,9 +161,25 @@ habitrack/
 ├── Package.swift                # SwiftPM limité au domaine (tests Linux)
 ├── README.md
 ├── .gitignore
+├── Shared/
+│   ├── HabitFlowShared.swift     # App Group et instantané du widget
+│   └── LiveActivityAttributes.swift
+├── Widget/
+│   ├── HabitFlowWidgetBundle.swift
+│   ├── TodayWidget.swift
+│   ├── HabitTimerLiveActivity.swift
+│   └── Info.plist
+├── Config/
+│   ├── HabitFlow-Info.plist
+│   ├── HabitFlow.entitlements
+│   └── HabitFlowWidget.entitlements
 ├── Sources/
 │   ├── App/
+│   │   ├── AppDelegate.swift
+│   │   ├── AppEnvironment.swift
+│   │   ├── AppRouter.swift
 │   │   ├── HabitFlowApp.swift
+│   │   ├── NotificationActionHandler.swift
 │   │   └── RootView.swift
 │   ├── Components/
 │   │   ├── CommonViews.swift
@@ -151,6 +189,7 @@ habitrack/
 │   │   ├── AppCalendar.swift
 │   │   ├── HabitFrequency.swift
 │   │   ├── HabitSnapshot.swift
+│   │   ├── HabitVacation.swift
 │   │   ├── SchedulingEngine.swift
 │   │   ├── StatisticsCalculator.swift
 │   │   └── Weekday.swift
@@ -164,8 +203,10 @@ habitrack/
 │   │   └── Assets.xcassets/
 │   ├── Services/
 │   │   ├── HabitService.swift
+│   │   ├── LiveActivityManager.swift
 │   │   ├── NotificationService.swift
-│   │   └── PreferencesStore.swift
+│   │   ├── PreferencesStore.swift
+│   │   └── WidgetUpdater.swift
 │   ├── Utilities/
 │   │   ├── AppFormatters.swift
 │   │   ├── DesignSystem.swift
@@ -195,8 +236,12 @@ versionné.
   sous Linux.
 - `Sources/Models` contient les modèles SwiftData et leur conversion vers des
   instantanés immuables (`HabitSnapshot`).
-- `Sources/Services` contient les écritures SwiftData, les notifications et les
-  préférences.
+- `Shared` contient les modèles Codable partagés par l'application et
+  l'extension widget : instantané de la journée et attributs de Live Activity.
+- `Widget` contient l'extension WidgetKit : widget « Aujourd'hui » et Live
+  Activity du minuteur.
+- `Sources/Services` contient les écritures SwiftData, les notifications, le
+  minuteur, la Live Activity, l'instantané du widget et les préférences.
 - `Sources/Views` contient l'interface SwiftUI et les modèles d'écran
   observables.
 - `StatisticsCalculator` et `SchedulingEngine` sont les seules sources de
@@ -220,6 +265,14 @@ versionné.
   avant le jour courant. Le jour même reste attendu après validation afin que
   le dénominateur de la progression quotidienne ne change pas en cours de
   journée.
+- **Toutes les N semaines** : un cycle de 1 à 12 semaines, ancré sur la semaine
+  de création, avec un objectif de validations par cycle. La série se compte en
+  cycles.
+- **Mensuelle** : un objectif de 1 à 31 validations par mois civil. La série se
+  compte en mois.
+- Les exceptions et les vacances sont retirées des occasions prévues. Une
+  période interrompue sans objectif atteint reste neutre : elle ne casse pas la
+  série et n'ajoute pas d'échec.
 
 ### Modes de validation
 
@@ -237,8 +290,10 @@ versionné.
 
 - Une série quotidienne ou par jours précis compte les occasions consécutives
   dont l'objectif quotidien a été entièrement atteint.
-- Une série hebdomadaire compte les semaines consécutives dont l'objectif a été
-  atteint, plusieurs validations le même jour étant additionnées.
+- Une série hebdomadaire, mensuelle ou par cycle compte les périodes
+  consécutives dont l'objectif a été atteint, plusieurs validations le même jour
+  étant additionnées. L'unité affichée suit la fréquence (jours, semaines, mois
+  ou cycles).
 - La semaine ou le jour en cours ne casse pas la série tant qu'il reste du
   temps pour valider.
 - La série globale compte les jours consécutifs comportant au moins une
@@ -251,8 +306,8 @@ versionné.
 - Les statistiques sont figées sur la dernière journée active pendant la pause.
 - Les jours de pause sont mémorisés dans l'habitude. Après réactivation, ils
   restent exclus des occasions, des séries et des taux de réussite.
-- Une semaine entièrement passée en pause est ignorée dans les statistiques
-  hebdomadaires.
+- Une semaine, un cycle ou un mois entièrement passé en pause est ignoré dans
+  les statistiques de la période.
 
 ### Données SwiftData
 
@@ -260,7 +315,7 @@ Deux modèles persistants :
 
 | Modèle | Rôle |
 | --- | --- |
-| `Habit` | Nom, description, objectif, icône ou lettre, couleur, fréquence, jours, objectif quotidien ou hebdomadaire, mode et durée du minuteur, rappels avancés, pause, ordre |
+| `Habit` | Nom, description, objectif, icône ou lettre, couleur, fréquence, jours, objectif quotidien, hebdomadaire, par cycle ou mensuel, mode et durée du minuteur, rappels avancés, exceptions, vacances, pause, ordre |
 | `HabitCompletion` | Jour normalisé, date de création, durée éventuelle du minuteur, relation vers l'habitude |
 
 La relation `Habit.completions` utilise une suppression en cascade. Le conteneur
@@ -268,9 +323,11 @@ est créé par `ModelContainerFactory`. En cas d'échec du stockage persistant,
 l'application bascule sur un stockage en mémoire plutôt que de planter, sans
 supprimer les données existantes.
 
-Les nouveaux champs ajoutés en 1.1 utilisent des valeurs par défaut et des
+Les champs ajoutés en 1.1 et 1.2 utilisent des valeurs par défaut et des
 stockages optionnels afin de préserver la compatibilité avec un magasin créé par
-la version 1.0.0.
+les versions 1.0.0 et 1.1.0. Les exceptions et les vacances sont encodées en
+JSON, comme les jours de pause, pour rester compatibles avec toutes les versions
+de SwiftData.
 
 ## Prérequis
 
@@ -334,7 +391,7 @@ Résultat obtenu dans l'environnement de développement de ce dépôt, avec Swif
 6.2 sous Linux :
 
 ```text
-Executed 29 tests, with 0 failures
+Executed 34 tests, with 0 failures
 ```
 
 Les tests couvrent notamment :
@@ -344,13 +401,16 @@ Les tests couvrent notamment :
 - années bissextiles et changements de mois ;
 - jours précis ;
 - objectifs hebdomadaires et semaines incomplètes ;
+- objectifs par cycle de plusieurs semaines et objectifs mensuels ;
 - objectifs quotidiens multiples et validations répétées le même jour ;
-- calcul des échéances quotidiennes ;
+- calcul des échéances quotidiennes, hebdomadaires, par cycle et mensuelles ;
 - pause, reprise et exclusion des jours passés en pause ;
-- progression quotidienne et hebdomadaire ;
+- jours d'exception et périodes de vacances ;
+- progression quotidienne, hebdomadaire et mensuelle ;
 - série globale multi-habitudes ;
-- graphiques d'activité ;
-- bornes des objectifs hebdomadaires.
+- graphiques d'activité et rapport mensuel ;
+- réussite par jour de la semaine ;
+- bornes des objectifs hebdomadaires, de cycle et mensuels.
 
 ### Tests SwiftData sur simulateur
 
@@ -494,6 +554,17 @@ xcrun simctl list devices available
   considérer l'IPA comme prêt à installer.
 - Un identifiant Apple gratuit impose le renouvellement périodique de la
   signature.
+- Le widget partage ses données avec l'application via l'App Group
+  `group.fr.arthurp.habitflow`. La capacité « App Groups » doit être présente
+  dans le profil de signature utilisé par SideStore ou Xcode. Sans elle, le
+  widget reste fonctionnel mais affiche son contenu d'exemple.
+- Le workflow Codemagic compile sans signature et neutralise volontairement les
+  entitlements (`CODE_SIGN_ENTITLEMENTS=""`) : un IPA non signé ne peut pas
+  embarquer de profil. SideStore doit réintroduire l'App Group lors de la
+  re-signature pour activer le partage des données du widget.
+- La Live Activity et le Dynamic Island nécessitent iOS 16.1 ou ultérieur ; le
+  projet cible iOS 17.0. Les Live Activities peuvent être désactivées dans les
+  réglages iOS.
 
 ## Publication sur GitHub
 

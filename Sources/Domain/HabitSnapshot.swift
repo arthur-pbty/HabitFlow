@@ -33,6 +33,10 @@ enum HabitCompletionMode: String, CaseIterable, Identifiable, Codable, Hashable,
 struct HabitSnapshot: Identifiable, Hashable, Sendable {
     /// Nombre maximal de validations quotidiennes proposé par l'interface.
     static let maxDailyTarget = 50
+    /// Nombre maximal de semaines dans un cycle.
+    static let maxCycleWeeks = 12
+    /// Nombre maximal de validations mensuelles.
+    static let maxMonthlyTarget = 31
     /// Durée minimale d'un minuteur, en secondes.
     static let minTimerGoalSeconds = 60
     /// Durée maximale d'un minuteur, en secondes (24 heures).
@@ -49,9 +53,17 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
     let dailyTarget: Int
     /// Durée d'une validation pour le mode minuteur.
     let timerGoalSeconds: Int
+    /// Nombre de semaines composant un cycle.
+    let cycleWeeks: Int
+    /// Nombre de validations attendues par mois.
+    let timesPerMonth: Int
     let pausedAt: Date?
     /// Jours passés en pause, y compris les pauses déjà terminées.
     let pausedDays: Set<Date>
+    /// Jours volontairement exclus, indépendamment d'une pause.
+    let excludedDays: Set<Date>
+    /// Périodes de vacances ou de suspension programmée.
+    let vacations: [HabitVacation]
     /// Jours comportant au moins une validation, normalisés au début de journée.
     let completions: Set<Date>
     /// Nombre de validations par jour. Permet plusieurs validations le même jour.
@@ -69,8 +81,12 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
         completionMode: HabitCompletionMode = .simple,
         dailyTarget: Int = 1,
         timerGoalSeconds: Int = 600,
+        cycleWeeks: Int = 1,
+        timesPerMonth: Int = 8,
         pausedAt: Date? = nil,
         pausedDays: Set<Date> = [],
+        excludedDays: Set<Date> = [],
+        vacations: [HabitVacation] = [],
         completions: Set<Date> = [],
         completionCounts: [Date: Int]? = nil,
         timerSeconds: [Date: Int] = [:]
@@ -84,8 +100,12 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
         self.completionMode = completionMode
         self.dailyTarget = dailyTarget
         self.timerGoalSeconds = timerGoalSeconds
+        self.cycleWeeks = cycleWeeks
+        self.timesPerMonth = timesPerMonth
         self.pausedAt = pausedAt
         self.pausedDays = pausedDays
+        self.excludedDays = excludedDays
+        self.vacations = vacations
         self.timerSeconds = timerSeconds
 
         if let completionCounts {
@@ -105,6 +125,21 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
     /// Nombre de validations hebdomadaires visé, borné à une valeur utilisable.
     var weeklyTarget: Int { min(max(timesPerWeek, 1), 7) }
 
+    /// Nombre de semaines d'un cycle, borné.
+    var clampedCycleWeeks: Int {
+        min(max(cycleWeeks, 1), Self.maxCycleWeeks)
+    }
+
+    /// Nombre de validations visé sur un cycle, borné.
+    var clampedCycleTarget: Int {
+        min(max(timesPerWeek, 1), 7 * clampedCycleWeeks)
+    }
+
+    /// Nombre de validations mensuelles visé, borné.
+    var clampedMonthlyTarget: Int {
+        min(max(timesPerMonth, 1), Self.maxMonthlyTarget)
+    }
+
     /// Objectif quotidien borné, utilisé par les fréquences quotidiennes.
     var clampedDailyTarget: Int {
         min(max(dailyTarget, 1), Self.maxDailyTarget)
@@ -115,35 +150,113 @@ struct HabitSnapshot: Identifiable, Hashable, Sendable {
         min(max(timerGoalSeconds, Self.minTimerGoalSeconds), Self.maxTimerGoalSeconds)
     }
 
+    /// Objectif de la période en cours selon la fréquence.
+    var periodTarget: Int {
+        switch frequency {
+        case .daily, .specificDays:
+            clampedDailyTarget
+        case .weekly:
+            weeklyTarget
+        case .everyNWeeks:
+            clampedCycleTarget
+        case .monthly:
+            clampedMonthlyTarget
+        }
+    }
+
+    /// Indique si un jour est volontairement exclu des occasions prévues.
+    func isExcluded(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        if excludedDays.contains(day) { return true }
+        return vacations.contains { $0.contains(day, calendar: calendar) }
+    }
+
     /// Nombre de validations enregistrées pour une journée.
-    func completionCount(on date: Date) -> Int {
-        max(0, completionCounts[date] ?? (completions.contains(date) ? 1 : 0))
+    func completionCount(on date: Date, calendar: Calendar = .habitFlow) -> Int {
+        let day = calendar.startOfDay(for: date)
+        return max(0, completionCounts[day] ?? (completions.contains(day) ? 1 : 0))
+    }
+
+    /// Nombre de validations comprises dans un intervalle.
+    func completionCount(in interval: DateInterval) -> Int {
+        completionCounts.reduce(0) { partial, entry in
+            guard entry.key >= interval.start, entry.key < interval.end else {
+                return partial
+            }
+            return partial + max(0, entry.value)
+        }
+    }
+
+    /// Début du cycle de plusieurs semaines contenant une date.
+    func cycleStart(
+        containing date: Date,
+        calendar: Calendar = .habitFlow
+    ) -> Date {
+        let anchor = calendar.dateInterval(of: .weekOfYear, for: createdAt)?.start
+            ?? calendar.startOfDay(for: createdAt)
+        let week = calendar.dateInterval(of: .weekOfYear, for: date)?.start
+            ?? calendar.startOfDay(for: date)
+        let weeks = calendar.dateComponents([.weekOfYear], from: anchor, to: week).weekOfYear ?? 0
+        let index = weeks >= 0 ? weeks / clampedCycleWeeks : 0
+        return calendar.date(
+            byAdding: .weekOfYear,
+            value: index * clampedCycleWeeks,
+            to: anchor
+        ) ?? week
+    }
+
+    /// Intervalle de la période (jour, semaine, cycle ou mois) contenant une date.
+    func periodInterval(
+        containing date: Date,
+        calendar: Calendar = .habitFlow
+    ) -> DateInterval? {
+        let day = calendar.startOfDay(for: date)
+        switch frequency {
+        case .daily, .specificDays:
+            guard let end = calendar.date(byAdding: .day, value: 1, to: day) else {
+                return nil
+            }
+            return DateInterval(start: day, end: end)
+        case .weekly:
+            return calendar.dateInterval(of: .weekOfYear, for: date)
+        case .monthly:
+            return calendar.dateInterval(of: .month, for: date)
+        case .everyNWeeks:
+            let start = cycleStart(containing: date, calendar: calendar)
+            guard let end = calendar.date(
+                byAdding: .weekOfYear,
+                value: clampedCycleWeeks,
+                to: start
+            ) else { return nil }
+            return DateInterval(start: start, end: end)
+        }
+    }
+
+    /// Nombre de validations de la période contenant une date.
+    func periodCompletionCount(
+        containing date: Date,
+        calendar: Calendar = .habitFlow
+    ) -> Int {
+        guard let interval = periodInterval(containing: date, calendar: calendar) else {
+            return completionCount(on: date, calendar: calendar)
+        }
+        return completionCount(in: interval)
     }
 
     /// Indique si la journée a atteint son objectif quotidien.
     ///
-    /// Pour une habitude hebdomadaire, une seule validation suffit à marquer
-    /// la journée comme active : l'objectif reste évalué sur la semaine.
-    func isCompleted(on date: Date) -> Bool {
-        if frequency == .weekly {
-            return completionCount(on: date) > 0
+    /// Pour une fréquence à objectif de période, une seule validation suffit à
+    /// marquer la journée comme active : l'objectif reste évalué sur la période.
+    func isCompleted(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
+        if frequency.usesPeriodTarget {
+            return completionCount(on: date, calendar: calendar) > 0
         }
-        return completionCount(on: date) >= clampedDailyTarget
+        return completionCount(on: date, calendar: calendar) >= clampedDailyTarget
     }
 
-    /// Indique si l'objectif de la période est atteint (jour ou semaine).
+    /// Indique si l'objectif de la période est atteint.
     func isTargetReached(on date: Date, calendar: Calendar = .habitFlow) -> Bool {
-        if frequency == .weekly {
-            let interval = calendar.dateInterval(of: .weekOfYear, for: date)
-            let start = interval?.start ?? date
-            let end = interval?.end ?? date
-            let count = completionCounts.reduce(0) { partial, entry in
-                guard entry.key >= start, entry.key < end else { return partial }
-                return partial + max(0, entry.value)
-            }
-            return count >= weeklyTarget
-        }
-        return completionCount(on: date) >= clampedDailyTarget
+        periodCompletionCount(containing: date, calendar: calendar) >= periodTarget
     }
 
     /// Nombre total de validations jusqu'à une date incluse.

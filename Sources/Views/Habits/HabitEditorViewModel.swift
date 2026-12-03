@@ -14,6 +14,10 @@ final class HabitEditorViewModel {
     var frequency: HabitFrequency
     var weekdays: Set<Weekday>
     var timesPerWeek: Int
+    var cycleWeeks: Int
+    var timesPerMonth: Int
+    var exceptionDays: Set<Date>
+    var vacations: [HabitVacation]
     var completionMode: HabitCompletionMode
     var dailyTarget: Int
     var timerGoalMinutes: Int
@@ -43,7 +47,17 @@ final class HabitEditorViewModel {
         if usesLetterIcon, sanitizedLetter.isEmpty { return false }
         if dailyTarget < 1 || dailyTarget > HabitSnapshot.maxDailyTarget { return false }
         if timerGoalMinutes < 1 || timerGoalMinutes > 1_440 { return false }
-        return timesPerWeek >= 1 && timesPerWeek <= 7
+        if cycleWeeks < 1 || cycleWeeks > HabitSnapshot.maxCycleWeeks { return false }
+        if timesPerMonth < 1 || timesPerMonth > HabitSnapshot.maxMonthlyTarget { return false }
+
+        switch frequency {
+        case .weekly:
+            return (1...7).contains(timesPerWeek)
+        case .everyNWeeks:
+            return (1...(7 * clampedCycleWeeks)).contains(timesPerWeek)
+        case .daily, .specificDays, .monthly:
+            return true
+        }
     }
 
     var validationMessage: String? {
@@ -68,6 +82,10 @@ final class HabitEditorViewModel {
         self.frequency = habit?.frequency ?? .daily
         self.weekdays = habit?.weekdays ?? [.monday, .tuesday, .wednesday, .thursday, .friday]
         self.timesPerWeek = habit?.timesPerWeek ?? 3
+        self.cycleWeeks = habit?.clampedCycleWeeks ?? 2
+        self.timesPerMonth = habit?.clampedTimesPerMonth ?? 8
+        self.exceptionDays = habit?.exceptionDays ?? []
+        self.vacations = habit?.vacations ?? []
         self.completionMode = habit?.completionMode ?? .simple
         self.dailyTarget = habit?.clampedDailyTarget ?? 1
         self.timerGoalMinutes = max(
@@ -80,6 +98,27 @@ final class HabitEditorViewModel {
         self.reminderMinute = habit?.reminderMinute ?? 0
         self.reminderLeadMinutes = habit?.reminderLeadMinutes ?? 0
         self.reminderRepeatMinutes = habit?.reminderRepeatMinutes ?? 0
+    }
+
+    private var clampedCycleWeeks: Int {
+        min(max(cycleWeeks, 1), HabitSnapshot.maxCycleWeeks)
+    }
+
+    var cycleTargetRange: ClosedRange<Int> {
+        1...(7 * clampedCycleWeeks)
+    }
+
+    var effectivePeriodTarget: Int {
+        switch frequency {
+        case .daily, .specificDays:
+            return dailyTarget
+        case .weekly:
+            return min(max(timesPerWeek, 1), 7)
+        case .everyNWeeks:
+            return min(max(timesPerWeek, 1), 7 * clampedCycleWeeks)
+        case .monthly:
+            return min(max(timesPerMonth, 1), HabitSnapshot.maxMonthlyTarget)
+        }
     }
 
     @discardableResult
@@ -106,7 +145,20 @@ final class HabitEditorViewModel {
         habit.colorHex = colorHex
         habit.frequency = frequency
         habit.weekdays = weekdays
-        habit.timesPerWeek = min(max(timesPerWeek, 1), 7)
+        switch frequency {
+        case .weekly:
+            habit.timesPerWeek = min(max(timesPerWeek, 1), 7)
+        case .everyNWeeks:
+            habit.timesPerWeek = min(max(timesPerWeek, 1), 7 * clampedCycleWeeks)
+        case .daily, .specificDays, .monthly:
+            habit.timesPerWeek = min(max(timesPerWeek, 1), 7)
+        }
+        habit.cycleWeeks = clampedCycleWeeks
+        habit.timesPerMonth = min(max(timesPerMonth, 1), HabitSnapshot.maxMonthlyTarget)
+        habit.exceptionDays = Set(
+            exceptionDays.map { Calendar.habitFlow.startOfDay(for: $0) }
+        )
+        habit.vacations = vacations
         habit.completionMode = completionMode
         habit.dailyTarget = min(max(dailyTarget, 1), HabitSnapshot.maxDailyTarget)
         habit.timerGoalSeconds = min(
