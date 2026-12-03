@@ -17,10 +17,14 @@ struct SettingsView: View {
     @State private var isImporting = false
     @State private var pendingImport: HabitFlowBackup?
     @State private var showingRestoreConfirmation = false
+    @State private var autoBackupEnabled = AutoBackupService.isEnabled
+    @State private var autoBackupFolder = AutoBackupService.externalFolderName
+    @State private var lastAutoBackup = AutoBackupService.lastBackup
+    @State private var isPickingBackupFolder = false
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
         return "\(version) (\(build))"
     }
 
@@ -29,6 +33,7 @@ struct SettingsView: View {
             appearanceSection
             notificationsSection
             motivationSection
+            autoBackupSection
             dataSection
             aboutSection
         }
@@ -330,6 +335,92 @@ struct SettingsView: View {
         preferences.weeklyReportEnabled = true
         await NotificationService.shared.scheduleWeeklyReport(enabled: true)
         Haptics.success()
+    }
+
+    // MARK: - Sauvegarde automatique
+
+    private var autoBackupSection: some View {
+        Section {
+            Toggle(isOn: autoBackupBinding) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sauvegarde automatique")
+                    Text(
+                        lastAutoBackup.map { "Dernière : \(AppFormatters.shortDate($0))" }
+                            ?? "Chaque semaine, dans Fichiers"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            if autoBackupEnabled {
+                Button {
+                    isPickingBackupFolder = true
+                } label: {
+                    HStack {
+                        Text("Copie hors de l'app")
+                        Spacer()
+                        Text(autoBackupFolder ?? "Choisir un dossier")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .fileImporter(
+                    isPresented: $isPickingBackupFolder,
+                    allowedContentTypes: [.folder]
+                ) { result in
+                    chooseBackupFolder(result)
+                }
+
+                Button("Sauvegarder maintenant") {
+                    runAutoBackupNow()
+                }
+            }
+        } footer: {
+            Text("Une copie est rangée dans Fichiers > HabitFlow > Sauvegardes. Choisissez aussi un dossier « Sur mon iPhone » : il est conservé même si l'app est supprimée. Les 5 dernières sauvegardes sont gardées.")
+        }
+    }
+
+    private var autoBackupBinding: Binding<Bool> {
+        Binding {
+            autoBackupEnabled
+        } set: { enabled in
+            autoBackupEnabled = enabled
+            AutoBackupService.isEnabled = enabled
+            if enabled {
+                AutoBackupService.runIfDue(context: context, preferences: preferences)
+                lastAutoBackup = AutoBackupService.lastBackup
+            }
+            Haptics.selection()
+        }
+    }
+
+    private func chooseBackupFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                try AutoBackupService.setExternalFolder(url)
+                autoBackupFolder = AutoBackupService.externalFolderName
+                runAutoBackupNow()
+            } catch {
+                activeAlert = .error(error.localizedDescription)
+            }
+        case .failure(let error):
+            if (error as? CocoaError)?.code != .userCancelled {
+                activeAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func runAutoBackupNow() {
+        do {
+            try AutoBackupService.backupNow(context: context, preferences: preferences)
+            lastAutoBackup = AutoBackupService.lastBackup
+            Haptics.success()
+        } catch {
+            Haptics.warning()
+            activeAlert = .error(error.localizedDescription)
+        }
     }
 
     // MARK: - Données

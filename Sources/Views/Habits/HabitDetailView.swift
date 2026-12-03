@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import SwiftData
 
@@ -13,6 +14,7 @@ struct HabitDetailView: View {
     @State private var showingEditor = false
     @State private var showingTimerFocus = false
     @State private var showingWorkout = false
+    @State private var performanceExerciseID: UUID?
     @State private var activeAlert: DetailAlert?
     @State private var isDeleted = false
     @State private var journalTarget: JournalTarget?
@@ -210,7 +212,9 @@ struct HabitDetailView: View {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
                 header
                 todaySection
+                goalSection
                 statisticsSection
+                performanceSection
                 freezeSection
                 heatmapSection
                 historySection
@@ -274,11 +278,17 @@ struct HabitDetailView: View {
 
     private var workoutCard: some View {
         let done = habit.workoutDone(on: now, calendar: calendar)
-        let steps = habit.workoutSteps
+        let steps = habit.workoutSteps(on: now, calendar: calendar)
         let finished = isTargetReachedToday
+        let routine = habit.workoutRoutine(on: now, calendar: calendar)
         return VStack(alignment: .leading, spacing: 12) {
+            if habit.workoutRoutines.count > 1, let routine {
+                Label("Aujourd'hui : \(routine.displayName)", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tint)
+            }
             VStack(spacing: 0) {
-                ForEach(habit.workoutExercises) { exercise in
+                ForEach(routine?.exercises ?? []) { exercise in
                     let exerciseSteps = steps.filter { $0.exercise.id == exercise.id }
                     let exerciseDone = finished || exerciseSteps.allSatisfy { $0.index < done }
                     HStack(spacing: 10) {
@@ -321,6 +331,111 @@ struct HabitDetailView: View {
             }
         }
         .cardBackground()
+    }
+
+    // MARK: - Objectif à échéance
+
+    @ViewBuilder
+    private var goalSection: some View {
+        if let goal = habit.deadlineGoal, let progress = habit.deadlineGoalProgress(now: now, calendar: calendar) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(goalTitle(goal), systemImage: progress.isReached ? "flag.checkered" : "flag")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(progress.isReached ? tint : Color.primary)
+                    Spacer(minLength: 8)
+                    Text("\(progress.current)/\(progress.target)")
+                        .font(.subheadline.weight(.bold))
+                        .monospacedDigit()
+                }
+                ProgressView(value: progress.fraction)
+                    .tint(progress.isExpired ? Color.orange : tint)
+                Text(goalDetail(goal, progress))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .cardBackground(padding: 14)
+        }
+    }
+
+    private func goalTitle(_ goal: DeadlineGoal) -> String {
+        switch goal.kind {
+        case .completions:
+            return "\(goal.clampedTarget) validations"
+        case .exerciseBest:
+            return "\(goal.exerciseName ?? "Exercice") : \(goal.clampedTarget) d'affilée"
+        }
+    }
+
+    private func goalDetail(_ goal: DeadlineGoal, _ progress: DeadlineGoalProgress) -> String {
+        if progress.isReached { return "Objectif atteint, bravo !" }
+        if progress.isExpired { return "Échéance du \(AppFormatters.shortDate(goal.deadline)) dépassée." }
+        let days = progress.daysLeft == 0 ? "aujourd'hui" : "dans \(progress.daysLeft) j"
+        if goal.kind == .completions, let pace = progress.weeklyPaceNeeded {
+            let rounded = (pace * 10).rounded() / 10
+            return "Échéance \(days) · environ \(rounded.formatted(.number.locale(AppFormatters.frenchLocale))) par semaine"
+        }
+        return "Échéance \(days) · encore \(progress.remaining) à gagner"
+    }
+
+    // MARK: - Performances
+
+    private var performanceExercises: [WorkoutLoggedExercise] {
+        WorkoutHistory.exercises(in: habit.workoutLog)
+    }
+
+    @ViewBuilder
+    private var performanceSection: some View {
+        let exercises = performanceExercises
+        if habit.completionMode == .workout, !exercises.isEmpty {
+            let selected = exercises.first { $0.id == performanceExerciseID } ?? exercises[0]
+            let totals = Array(WorkoutHistory.dailyTotals(habit.workoutLog, exerciseID: selected.id, calendar: calendar).suffix(30))
+            let record = WorkoutHistory.best(habit.workoutLog, exerciseID: selected.id, calendar: calendar)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Performances")
+                        .font(.title3.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Menu {
+                        ForEach(exercises) { exercise in
+                            Button(exercise.name) { performanceExerciseID = exercise.id }
+                        }
+                    } label: {
+                        Label(selected.name, systemImage: "chevron.up.chevron.down")
+                            .font(.subheadline.weight(.medium))
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Chart(totals) { point in
+                        LineMark(
+                            x: .value("Jour", point.day, unit: .day),
+                            y: .value("Total", point.total)
+                        )
+                        .foregroundStyle(tint)
+                        .interpolationMethod(.monotone)
+                        PointMark(
+                            x: .value("Jour", point.day, unit: .day),
+                            y: .value("Total", point.total)
+                        )
+                        .foregroundStyle(tint)
+                    }
+                    .chartYAxis {
+                        AxisMarks(position: .leading)
+                    }
+                    .frame(height: 150)
+
+                    Text(
+                        selected.kind == .reps
+                            ? "Total par séance (toutes séries). Record d'affilée : \(record) rép."
+                            : "Temps total par séance. Record : \(WorkoutExercise.durationLabel(record))"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                .cardBackground(padding: 14)
+            }
+        }
     }
 
     // MARK: - Quantité

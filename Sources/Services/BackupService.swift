@@ -146,7 +146,13 @@ enum BackupService {
                     workoutProgress: (record.workoutProgress ?? []).reduce(into: [:]) { progress, entry in
                         let day = Calendar.habitFlow.startOfDay(for: entry.day)
                         progress[day] = max(progress[day] ?? 0, max(0, entry.seconds))
-                    }
+                    },
+                    workoutRoutines: record.workoutRoutines ?? [],
+                    workoutRestSeconds: record.workoutRestSeconds ?? WorkoutPlan.defaultRestSeconds,
+                    workoutAutoProgress: record.workoutAutoProgress ?? false,
+                    workoutLog: record.workoutLog ?? [],
+                    deadlineGoal: record.deadlineGoal,
+                    reminderAdaptive: record.reminderAdaptive ?? false
                 )
                 context.insert(habit)
 
@@ -185,8 +191,8 @@ enum BackupService {
 
     private static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? "1.5.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
+            ?? "1.6.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
         return "\(version) (\(build))"
     }
 }
@@ -249,12 +255,18 @@ extension HabitFlowBackup.HabitRecord {
                 .sorted { $0.day < $1.day },
             healthMetric: habit.healthMetricRawValue,
             freezeDays: habit.freezeDays.sorted(),
-            workoutExercises: habit.workoutExercises.isEmpty ? nil : habit.workoutExercises,
+            workoutExercises: habit.workoutRoutines.first.map(\.exercises),
             workoutProgress: habit.workoutProgress.isEmpty
                 ? nil
                 : habit.workoutProgress
                     .map { HabitFlowBackup.TimerProgressRecord(day: $0.key, seconds: $0.value) }
-                    .sorted { $0.day < $1.day }
+                    .sorted { $0.day < $1.day },
+            workoutRoutines: habit.workoutRoutines.isEmpty ? nil : habit.workoutRoutines,
+            workoutRestSeconds: habit.completionMode == .workout ? habit.clampedRestSeconds : nil,
+            workoutAutoProgress: habit.workoutAutoProgress ? true : nil,
+            workoutLog: habit.workoutLog.isEmpty ? nil : habit.workoutLog,
+            deadlineGoal: habit.deadlineGoal,
+            reminderAdaptive: habit.reminderAdaptive ? true : nil
         )
     }
 }

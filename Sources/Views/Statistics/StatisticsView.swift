@@ -17,6 +17,8 @@ struct StatisticsView: View {
             .joined(separator: "|")
     }
 
+    @State private var showingMonthlySummary = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Design.sectionSpacing) {
@@ -42,7 +44,20 @@ struct StatisticsView: View {
         .background(Design.background.ignoresSafeArea())
         .navigationTitle("Progrès")
         .navigationBarTitleDisplayMode(.large)
+        .sheet(isPresented: $showingMonthlySummary) {
+            MonthlySummaryView()
+        }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showingMonthlySummary = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Partager le résumé du mois")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     CalendarView()

@@ -255,7 +255,7 @@ private struct HabitWidgetRow: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.callout)
                 .foregroundStyle(tint)
-        } else if habit.isQuantity || habit.isTimer || (habit.isWorkout && (habit.progress ?? 0) > 0) {
+        } else if habit.isQuantity || habit.isTimer || habit.isWorkout {
             ZStack {
                 Circle()
                     .stroke(Color.secondary.opacity(0.35), lineWidth: 2)
@@ -267,7 +267,7 @@ private struct HabitWidgetRow: View {
                     systemName: habit.isQuantity
                         ? "plus"
                         : habit.isWorkout
-                        ? "checkmark"
+                        ? "forward.fill"
                         : ((habit.isRunning ?? false) ? "pause.fill" : "play.fill")
                 )
                 .font(.system(size: 8, weight: .bold))
@@ -284,6 +284,7 @@ private struct HabitWidgetRow: View {
     private var accessibilityAction: String {
         if habit.isCompleted { return "Annuler \(habit.name)" }
         if habit.isQuantity { return "Ajouter à \(habit.name)" }
+        if habit.isWorkout { return "Exercice suivant de \(habit.name)" }
         if habit.isTimer {
             return (habit.isRunning ?? false)
                 ? "Mettre en pause \(habit.name)"

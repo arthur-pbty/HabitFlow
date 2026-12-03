@@ -17,10 +17,15 @@ ne dépend d'aucun service externe.
 - Intégration continue : Codemagic (IPA non signé pour SideStore)
 
 > État de validation : les calculs métier ont été exécutés sous Linux avec
-> Swift 6.2 (58 tests, 0 échec). La compilation iOS, les tests SwiftData sur
+> Swift 6.2 (64 tests, 0 échec). La compilation iOS, les tests SwiftData sur
 > simulateur et l'installation sur iPhone n'ont pas pu être exécutés dans
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
+>
+> Version 1.6.0 (build 7) : repos et progression automatique dans les
+> séances, performances, rotation de séances, objectifs à échéance, rappels
+> adaptatifs, widget et notifications enrichis, résumé mensuel à partager,
+> sauvegarde automatique.
 >
 > Version 1.5.0 (build 6) : habitudes « Séance » (plusieurs exercices en une
 > habitude, séance guidée) et interface allégée.
@@ -46,6 +51,31 @@ ne dépend d'aucun service externe.
 12. [Publication sur GitHub](#publication-sur-github)
 
 ## Fonctionnalités
+
+### Nouveautés 1.6.0
+
+- **Séance guidée revue** : boutons contrastés et libellés, nombre de
+  répétitions affiché en grand et ajustable (−/+) si l'on a fait plus ou
+  moins que prévu.
+- **Repos entre les étapes** (30 s par défaut, réglable, +15 s possible) avec
+  son et vibration à la fin.
+- **Progression automatique** (option) : toutes les 3 séances terminées,
+  l'app propose +10 % de répétitions et quelques secondes de plus.
+- **Performances** : chaque étape enregistre ce qui a vraiment été fait ; la
+  fiche affiche un graphique par exercice et le record.
+- **Rotation** : plusieurs séances dans une habitude (« Haut du corps »,
+  « Bas du corps »…), qui s'enchaînent à chaque séance faite.
+- **Objectif à échéance** : un nombre de validations ou un record d'exercice
+  à atteindre avant une date, avec le rythme nécessaire.
+- **Rappels** : heure adaptée à vos horaires de validation (option) ; actions
+  « Ajouter » pour les quantités, « Commencer la séance » et « Séance faite »
+  pour les séances. Les rappels d'un jour déjà validé ne sont pas envoyés.
+- **Widget** : pour une séance, affiche l'exercice suivant ; le cercle valide
+  l'exercice suivant.
+- **Résumé du mois** : une image à partager depuis Progrès.
+- **Sauvegarde automatique** hebdomadaire dans Fichiers > HabitFlow >
+  Sauvegardes, et dans un dossier choisi (par exemple « Sur mon iPhone »),
+  conservé même si l'app est supprimée.
 
 ### Nouveautés 1.5.0
 

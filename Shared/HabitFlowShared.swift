@@ -49,7 +49,7 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
             symbolName: symbolName,
             letterIcon: letterIcon,
             colorHex: colorHex,
-            isCompleted: isQuantity || isTimer ? isCompleted : !isCompleted,
+            isCompleted: isQuantity || isTimer || isWorkout ? isCompleted : !isCompleted,
             detail: detail,
             mode: mode,
             progress: progress,

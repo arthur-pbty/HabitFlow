@@ -16,9 +16,15 @@ enum WidgetActionPerformer {
         let service = HabitService(context: context)
         do {
             switch habit.completionMode {
-            case .simple, .workout:
-                // Depuis le widget, une séance se valide d'un geste.
+            case .simple:
                 try service.toggleCompletion(for: habit, on: now)
+            case .workout:
+                // Depuis le widget, chaque appui valide l'exercice suivant.
+                if habit.isTargetReached(on: now) {
+                    try service.toggleCompletion(for: habit, on: now)
+                } else {
+                    try service.setWorkoutProgress(habit.workoutDone(on: now) + 1, for: habit, on: now)
+                }
             case .quantity:
                 if habit.isTargetReached(on: now) {
                     try service.toggleCompletion(for: habit, on: now)

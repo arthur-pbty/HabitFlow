@@ -69,7 +69,7 @@ struct HabitRow: View {
 
     private var quantityFraction: Double {
         if habit.completionMode == .workout {
-            return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutExercises)
+            return WorkoutPlan.fraction(done: habit.workoutDone(on: now), exercises: habit.workoutExercises(on: now))
         }
         return QuantityMath.fraction(
             amount: habit.quantity(on: now),
@@ -103,9 +103,12 @@ struct HabitRow: View {
         case .workout:
             if isCompleted { return nil }
             let done = habit.workoutDone(on: now)
+            let routine = habit.workoutRoutine(on: now)
+            let exercises = routine?.exercises ?? []
+            let prefix = habit.workoutRoutines.count > 1 ? "\(routine?.displayName ?? "") · " : ""
             return done > 0
-                ? "\(done)/\(habit.workoutStepCount) étapes"
-                : WorkoutPlan.summary(for: habit.workoutExercises)
+                ? "\(prefix)\(done)/\(WorkoutPlan.stepCount(for: exercises)) étapes"
+                : prefix + WorkoutPlan.summary(for: exercises)
         case .timer:
             let goal = AppFormatters.compactDuration(seconds: habit.effectiveTimerGoalSeconds)
             let elapsed = habit.timerSeconds(on: now, now: now)

@@ -436,4 +436,30 @@ struct HabitFlowPersistenceTests {
         try service.toggleCompletion(for: habit, on: target)
         #expect(habit.workoutDone(on: target) == 0)
     }
+
+    @Test("Le journal garde ce qui a été fait et la rotation avance")
+    func workoutLogAndRotation() throws {
+        let store = try makeStore()
+        let upper = WorkoutRoutine(name: "Haut", exercises: [.reps(10, "Pompes")])
+        let lower = WorkoutRoutine(name: "Bas", exercises: [.reps(15, "Squats"), .duration(30, "Chaise")])
+        let habit = Habit(
+            name: "Muscu",
+            createdAt: day(daysAgo: 5),
+            completionMode: .workout,
+            workoutRoutines: [upper, lower]
+        )
+        store.context.insert(habit)
+        try store.context.save()
+        let service = HabitService(context: store.context)
+
+        #expect(habit.workoutRoutine(on: day(daysAgo: 2))?.name == "Haut")
+        #expect(try service.setWorkoutProgress(1, for: habit, on: day(daysAgo: 2), value: 12))
+        #expect(habit.workoutLog.first?.value == 12)
+        #expect(habit.workoutRoutine(on: day(daysAgo: 1))?.name == "Bas")
+        #expect(habit.workoutStepCount(on: day(daysAgo: 1)) == 2)
+
+        try service.setWorkoutProgress(0, for: habit, on: day(daysAgo: 2))
+        #expect(habit.workoutLog.isEmpty)
+        #expect(habit.workoutRoutine(on: day(daysAgo: 1))?.name == "Haut")
+    }
 }

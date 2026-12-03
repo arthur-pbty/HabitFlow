@@ -292,3 +292,149 @@ extension WorkoutExercise {
         return copy
     }
 }
+
+// MARK: - Programmes en rotation
+
+/// Un programme de séance. Une habitude peut en avoir plusieurs, enchaînés
+/// en rotation (« Haut du corps », puis « Bas du corps »…).
+struct WorkoutRoutine: Codable, Hashable, Identifiable, Sendable {
+    static let maxRoutines = 7
+
+    var id: UUID
+    var name: String
+    var exercises: [WorkoutExercise]
+
+    init(id: UUID = UUID(), name: String, exercises: [WorkoutExercise] = []) {
+        self.id = id
+        self.name = name
+        self.exercises = exercises
+    }
+
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Séance" : trimmed
+    }
+
+    static func defaultName(at index: Int) -> String {
+        let letters = Array("ABCDEFG")
+        return "Séance \(letters[min(max(index, 0), letters.count - 1)])"
+    }
+}
+
+extension WorkoutPlan {
+    /// Séances terminées avant de proposer une augmentation.
+    static let sessionsBeforeIncrease = 3
+    /// Repos par défaut entre deux étapes, en secondes.
+    static let defaultRestSeconds = 30
+    static let maxRestSeconds = 300
+
+    /// Programme du jour : la rotation avance d'un cran à chaque journée de
+    /// séance validée, et reste stable pendant la journée.
+    static func routineIndex(completedSessionsBefore count: Int, routineCount: Int) -> Int {
+        guard routineCount > 1 else { return 0 }
+        return max(count, 0) % routineCount
+    }
+
+    /// Version un peu plus difficile d'un programme : +10 % de répétitions
+    /// (au moins +1), +5 s sous la minute puis +10 s pour les durées.
+    static func progressed(_ exercises: [WorkoutExercise]) -> [WorkoutExercise] {
+        exercises.map { exercise in
+            var copy = exercise.clamped
+            switch copy.kind {
+            case .reps:
+                let increase = max(1, Int((Double(copy.reps) * 0.1).rounded()))
+                copy.reps = min(copy.reps + increase, WorkoutExercise.maxReps)
+            case .duration:
+                let increase = copy.seconds < 60 ? 5 : 10
+                copy.seconds = min(copy.seconds + increase, WorkoutExercise.maxSeconds)
+            }
+            return copy
+        }
+    }
+}
+
+// MARK: - Performances
+
+/// Ce qui a vraiment été fait sur une étape de séance.
+struct WorkoutLogEntry: Codable, Hashable, Sendable {
+    var day: Date
+    var exerciseID: UUID
+    var exerciseName: String
+    var kind: WorkoutExercise.Kind
+    /// Répétitions faites, ou secondes tenues.
+    var value: Int
+    /// Index de l'étape dans la séance du jour.
+    var step: Int
+}
+
+struct WorkoutLoggedExercise: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let kind: WorkoutExercise.Kind
+}
+
+struct WorkoutDayTotal: Identifiable, Hashable, Sendable {
+    let day: Date
+    /// Somme sur toutes les séries du jour.
+    let total: Int
+    /// Meilleure série du jour.
+    let best: Int
+
+    var id: Date { day }
+}
+
+enum WorkoutHistory {
+    /// Journal conservé sur un peu plus d'un an.
+    static let retentionDays = 400
+
+    static func dailyTotals(
+        _ entries: [WorkoutLogEntry],
+        exerciseID: UUID,
+        calendar: Calendar = .habitFlow
+    ) -> [WorkoutDayTotal] {
+        let grouped = Dictionary(grouping: entries.filter { $0.exerciseID == exerciseID }) {
+            calendar.startOfDay(for: $0.day)
+        }
+        return grouped
+            .map { day, items in
+                WorkoutDayTotal(
+                    day: day,
+                    total: items.reduce(0) { $0 + max(0, $1.value) },
+                    best: items.map(\.value).max() ?? 0
+                )
+            }
+            .sorted { $0.day < $1.day }
+    }
+
+    /// Meilleure série d'un exercice depuis une date.
+    static func best(
+        _ entries: [WorkoutLogEntry],
+        exerciseID: UUID,
+        since start: Date? = nil,
+        calendar: Calendar = .habitFlow
+    ) -> Int {
+        let from = start.map { calendar.startOfDay(for: $0) }
+        return entries
+            .filter { $0.exerciseID == exerciseID && (from == nil || $0.day >= from!) }
+            .map(\.value)
+            .max() ?? 0
+    }
+
+    /// Exercices présents dans le journal, le plus récent d'abord.
+    static func exercises(in entries: [WorkoutLogEntry]) -> [WorkoutLoggedExercise] {
+        var seen: Set<UUID> = []
+        var result: [WorkoutLoggedExercise] = []
+        for entry in entries.sorted(by: { $0.day > $1.day }) where !seen.contains(entry.exerciseID) {
+            seen.insert(entry.exerciseID)
+            result.append(WorkoutLoggedExercise(id: entry.exerciseID, name: entry.exerciseName, kind: entry.kind))
+        }
+        return result
+    }
+
+    static func pruned(_ entries: [WorkoutLogEntry], now: Date, calendar: Calendar = .habitFlow) -> [WorkoutLogEntry] {
+        guard let limit = calendar.date(byAdding: .day, value: -retentionDays, to: calendar.startOfDay(for: now)) else {
+            return entries
+        }
+        return entries.filter { $0.day >= limit }
+    }
+}

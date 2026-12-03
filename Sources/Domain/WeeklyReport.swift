@@ -68,17 +68,35 @@ struct WeeklyReportBuilder: Sendable {
         weekContaining date: Date,
         now: Date = .now
     ) -> WeeklyReport? {
-        guard let week = calendar.dateInterval(of: .weekOfYear, for: date),
-              let previousStart = calendar.date(byAdding: .weekOfYear, value: -1, to: week.start),
-              let previousWeek = calendar.dateInterval(of: .weekOfYear, for: previousStart)
+        report(for: habits, component: .weekOfYear, containing: date, now: now)
+    }
+
+    /// Même bilan, sur le mois civil.
+    func monthReport(
+        for habits: [HabitSnapshot],
+        monthContaining date: Date,
+        now: Date = .now
+    ) -> WeeklyReport? {
+        report(for: habits, component: .month, containing: date, now: now)
+    }
+
+    private func report(
+        for habits: [HabitSnapshot],
+        component: Calendar.Component,
+        containing date: Date,
+        now: Date
+    ) -> WeeklyReport? {
+        guard let period = calendar.dateInterval(of: component, for: date),
+              let previousStart = calendar.date(byAdding: component, value: -1, to: period.start),
+              let previousPeriod = calendar.dateInterval(of: component, for: previousStart)
         else { return nil }
 
         let statistics = StatisticsCalculator(calendar: calendar)
-        let current = statistics.progress(for: habits, in: week, now: now)
-        let previous = statistics.progress(for: habits, in: previousWeek, now: now)
+        let current = statistics.progress(for: habits, in: period, now: now)
+        let previous = statistics.progress(for: habits, in: previousPeriod, now: now)
 
         let lines = habits.map { habit in
-            let summary = statistics.progress(for: [habit], in: week, now: now)
+            let summary = statistics.progress(for: [habit], in: period, now: now)
             return WeeklyReport.HabitLine(
                 id: habit.id,
                 name: habit.name,
@@ -93,10 +111,11 @@ struct WeeklyReportBuilder: Sendable {
 
         let engine = SchedulingEngine(calendar: calendar)
         let today = calendar.startOfDay(for: now)
+        let dayCount = calendar.dateComponents([.day], from: period.start, to: period.end).day ?? 7
         var perfect = 0
         var active = 0
-        for offset in 0..<7 {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: week.start) else {
+        for offset in 0..<max(dayCount, 1) {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: period.start) else {
                 continue
             }
             let start = calendar.startOfDay(for: day)
@@ -110,9 +129,9 @@ struct WeeklyReportBuilder: Sendable {
             }
         }
 
-        let lastDay = calendar.date(byAdding: .day, value: 6, to: week.start) ?? week.start
+        let lastDay = calendar.date(byAdding: .day, value: max(dayCount, 1) - 1, to: period.start) ?? period.start
         return WeeklyReport(
-            weekStart: calendar.startOfDay(for: week.start),
+            weekStart: calendar.startOfDay(for: period.start),
             weekEnd: calendar.startOfDay(for: lastDay),
             current: current,
             previous: previous,

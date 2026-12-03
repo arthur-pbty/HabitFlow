@@ -35,6 +35,10 @@
 	<string>HabitFlow lit vos pas, minutes d'exercice, de pleine conscience et autres mesures pour valider automatiquement les habitudes que vous liez à Santé. Rien n'est écrit ni envoyé.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>HabitFlow n'écrit aucune donnée dans Santé.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSRequiresIPhoneOS</key>

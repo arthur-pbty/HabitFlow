@@ -237,6 +237,28 @@ struct HabitEditorView: View {
 
     @ViewBuilder
     private var workoutFields: some View {
+        if model.workoutRoutines.count > 1 {
+            Picker("Séance", selection: $model.selectedRoutineIndex) {
+                ForEach(Array(model.workoutRoutines.enumerated()), id: \.element.id) { index, routine in
+                    Text(routine.displayName).tag(index)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            HStack {
+                TextField("Nom de la séance", text: routineNameBinding)
+                    .textInputAutocapitalization(.sentences)
+                Button(role: .destructive) {
+                    model.removeSelectedRoutine()
+                    Haptics.impact(.light)
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Supprimer cette séance")
+            }
+        }
+
         ForEach(model.workoutExercises) { exercise in
             Button {
                 editingExercise = ExerciseRef(id: exercise.id)
@@ -287,6 +309,45 @@ struct HabitEditorView: View {
             Text(WorkoutPlan.summary(for: model.workoutExercises))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+
+        if model.workoutRoutines.count < WorkoutRoutine.maxRoutines, !model.workoutExercises.isEmpty {
+            Button {
+                model.addRoutine()
+                Haptics.selection()
+            } label: {
+                Label(
+                    model.workoutRoutines.count > 1 ? "Ajouter une séance à la rotation" : "Alterner avec une autre séance",
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
+        }
+
+        Stepper(
+            model.workoutRestSeconds == 0
+                ? "Sans repos"
+                : "Repos : \(WorkoutExercise.durationLabel(model.workoutRestSeconds))",
+            value: $model.workoutRestSeconds,
+            in: 0...WorkoutPlan.maxRestSeconds,
+            step: 15
+        )
+
+        Toggle("Augmenter peu à peu", isOn: $model.workoutAutoProgress)
+        if model.workoutAutoProgress {
+            Text("Toutes les \(WorkoutPlan.sessionsBeforeIncrease) séances terminées, l'app propose +10 % de répétitions et quelques secondes de plus.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var routineNameBinding: Binding<String> {
+        Binding {
+            model.workoutRoutines.indices.contains(model.selectedRoutineIndex)
+                ? model.workoutRoutines[model.selectedRoutineIndex].name
+                : ""
+        } set: { newValue in
+            guard model.workoutRoutines.indices.contains(model.selectedRoutineIndex) else { return }
+            model.workoutRoutines[model.selectedRoutineIndex].name = newValue
         }
     }
 
@@ -405,6 +466,19 @@ struct HabitEditorView: View {
                 }
 
                 NavigationLink {
+                    DeadlineGoalEditorView(model: model)
+                } label: {
+                    HStack {
+                        Text("Objectif à échéance")
+                        Spacer()
+                        if let goal = model.deadlineGoal {
+                            Text("\(goal.clampedTarget) · \(AppFormatters.shortDate(goal.deadline))")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink {
                     ExceptionsVacationsView(model: model)
                 } label: {
                     HStack {
@@ -452,6 +526,13 @@ struct HabitEditorView: View {
                     selection: reminderTimeBinding,
                     displayedComponents: .hourAndMinute
                 )
+
+                Toggle("S'adapter à mes horaires", isOn: $model.reminderAdaptive)
+                if model.reminderAdaptive {
+                    Text("Après \(ReminderTiming.minimumSamples) validations, le rappel arrive 30 min avant votre heure habituelle.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 Toggle("Prévenir avant", isOn: reminderLeadBinding)
                 if model.reminderLeadMinutes > 0 {
@@ -735,5 +816,146 @@ private struct ExceptionsVacationsView: View {
             return AppFormatters.shortDate(vacation.start)
         }
         return "\(AppFormatters.shortDate(vacation.start)) – \(AppFormatters.shortDate(vacation.end))"
+    }
+}
+
+/// Objectif daté : un nombre de validations, ou un record d'exercice.
+private struct DeadlineGoalEditorView: View {
+    @Bindable var model: HabitEditorViewModel
+
+    private var exercises: [WorkoutExercise] {
+        model.workoutRoutines.flatMap(\.exercises)
+    }
+
+    private var availableKinds: [DeadlineGoal.Kind] {
+        model.completionMode == .workout && !exercises.isEmpty
+            ? DeadlineGoal.Kind.allCases
+            : [.completions]
+    }
+
+    var body: some View {
+        Form {
+            if let goal = model.deadlineGoal {
+                Section {
+                    if availableKinds.count > 1 {
+                        Picker("Type", selection: kindBinding(goal)) {
+                            ForEach(availableKinds) { kind in
+                                Text(kind.title).tag(kind)
+                            }
+                        }
+                    }
+
+                    if goal.kind == .exerciseBest {
+                        Picker("Exercice", selection: exerciseBinding(goal)) {
+                            ForEach(exercises) { exercise in
+                                Text(exercise.displayName).tag(Optional(exercise.id))
+                            }
+                        }
+                    }
+
+                    HStack {
+                        Text(targetLabel(goal))
+                        Spacer(minLength: 12)
+                        TextField("Cible", value: targetBinding(goal), format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 110)
+                    }
+
+                    DatePicker(
+                        "Échéance",
+                        selection: deadlineBinding(goal),
+                        in: Calendar.habitFlow.startOfDay(for: .now)...,
+                        displayedComponents: .date
+                    )
+                } footer: {
+                    Text(footer(goal))
+                }
+
+                Section {
+                    Button("Retirer l'objectif", role: .destructive) {
+                        model.deadlineGoal = nil
+                    }
+                }
+            } else {
+                Section {
+                    Button("Fixer un objectif") {
+                        let start = Calendar.habitFlow.startOfDay(for: .now)
+                        let deadline = Calendar.habitFlow.date(byAdding: .month, value: 1, to: start) ?? start
+                        model.deadlineGoal = DeadlineGoal(kind: .completions, target: 20, start: start, deadline: deadline)
+                    }
+                } footer: {
+                    Text("Par exemple « 20 séances d'ici un mois » ou « 50 pompes d'affilée d'ici l'été ». La progression s'affiche sur la fiche de l'habitude.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Design.background)
+        .navigationTitle("Objectif à échéance")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func targetLabel(_ goal: DeadlineGoal) -> String {
+        guard goal.kind == .exerciseBest,
+              let exercise = exercises.first(where: { $0.id == goal.exerciseID })
+        else { return "Validations" }
+        return exercise.kind == .reps ? "Répétitions d'affilée" : "Secondes tenues"
+    }
+
+    private func footer(_ goal: DeadlineGoal) -> String {
+        switch goal.kind {
+        case .completions:
+            return "Compte les validations à partir du \(AppFormatters.shortDate(goal.start))."
+        case .exerciseBest:
+            return "Compte la meilleure série faite pendant une séance guidée, à partir du \(AppFormatters.shortDate(goal.start))."
+        }
+    }
+
+    private func update(_ change: (inout DeadlineGoal) -> Void) {
+        guard var goal = model.deadlineGoal else { return }
+        change(&goal)
+        model.deadlineGoal = goal
+    }
+
+    private func kindBinding(_ goal: DeadlineGoal) -> Binding<DeadlineGoal.Kind> {
+        Binding {
+            goal.kind
+        } set: { kind in
+            update { goal in
+                goal.kind = kind
+                if kind == .exerciseBest, goal.exerciseID == nil, let first = exercises.first {
+                    goal.exerciseID = first.id
+                    goal.exerciseName = first.displayName
+                    goal.target = first.kind == .reps ? first.clampedReps * 2 : first.clampedSeconds * 2
+                }
+            }
+        }
+    }
+
+    private func exerciseBinding(_ goal: DeadlineGoal) -> Binding<UUID?> {
+        Binding {
+            goal.exerciseID
+        } set: { id in
+            update { goal in
+                goal.exerciseID = id
+                goal.exerciseName = exercises.first { $0.id == id }?.displayName
+            }
+        }
+    }
+
+    private func targetBinding(_ goal: DeadlineGoal) -> Binding<Int> {
+        Binding {
+            goal.target
+        } set: { value in
+            update { $0.target = min(max(value, 1), DeadlineGoal.maxTarget) }
+        }
+    }
+
+    private func deadlineBinding(_ goal: DeadlineGoal) -> Binding<Date> {
+        Binding {
+            goal.deadline
+        } set: { date in
+            update { $0.deadline = Calendar.habitFlow.startOfDay(for: date) }
+        }
     }
 }

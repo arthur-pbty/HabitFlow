@@ -78,6 +78,21 @@ final class Habit {
     var workoutExercisesData: Data?
     /// Nombre d'étapes de séance faites, par jour.
     var workoutProgressData: Data?
+    /// Programmes de séance en rotation (prend le pas sur
+    /// `workoutExercisesData` lorsqu'il est renseigné).
+    var workoutRoutinesData: Data?
+    /// Repos entre deux étapes de séance, en secondes (0 = sans repos).
+    var workoutRestSeconds: Int = 30
+    /// Propose d'augmenter la difficulté après quelques séances.
+    var workoutAutoProgress: Bool = false
+    /// Séances terminées depuis la dernière augmentation proposée.
+    var workoutSessionsSinceIncrease: Int = 0
+    /// Ce qui a vraiment été fait à chaque étape, encodé en JSON.
+    var workoutLogData: Data?
+    /// Objectif à échéance, encodé en JSON.
+    var deadlineGoalData: Data?
+    /// Rappel décalé vers l'heure habituelle de validation.
+    var reminderAdaptive: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
@@ -121,7 +136,13 @@ final class Habit {
         healthMetric: HealthMetric = .none,
         freezeDays: Set<Date> = [],
         workoutExercises: [WorkoutExercise] = [],
-        workoutProgress: [Date: Int] = [:]
+        workoutProgress: [Date: Int] = [:],
+        workoutRoutines: [WorkoutRoutine] = [],
+        workoutRestSeconds: Int = WorkoutPlan.defaultRestSeconds,
+        workoutAutoProgress: Bool = false,
+        workoutLog: [WorkoutLogEntry] = [],
+        deadlineGoal: DeadlineGoal? = nil,
+        reminderAdaptive: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -169,6 +190,12 @@ final class Habit {
         self.freezeDaysData = Self.encodePausedDays(freezeDays)
         self.workoutExercisesData = Self.encodeWorkout(workoutExercises)
         self.workoutProgressData = Self.encodeTimerProgress(workoutProgress)
+        self.workoutRoutinesData = workoutRoutines.isEmpty ? nil : try? JSONEncoder().encode(workoutRoutines)
+        self.workoutRestSeconds = min(max(workoutRestSeconds, 0), WorkoutPlan.maxRestSeconds)
+        self.workoutAutoProgress = workoutAutoProgress
+        self.workoutLogData = workoutLog.isEmpty ? nil : try? JSONEncoder().encode(workoutLog)
+        self.deadlineGoalData = deadlineGoal.flatMap { try? JSONEncoder().encode($0) }
+        self.reminderAdaptive = reminderAdaptive
     }
 }
 
@@ -313,23 +340,75 @@ extension Habit {
 
     // MARK: - Séance
 
-    var workoutExercises: [WorkoutExercise] {
+    /// Tous les programmes. Une ancienne habitude n'ayant qu'une liste
+    /// d'exercices est vue comme un programme unique.
+    var workoutRoutines: [WorkoutRoutine] {
         get {
+            if let workoutRoutinesData,
+               let routines = try? JSONDecoder().decode([WorkoutRoutine].self, from: workoutRoutinesData),
+               !routines.isEmpty {
+                return routines
+            }
             guard let workoutExercisesData,
-                  let exercises = try? JSONDecoder().decode([WorkoutExercise].self, from: workoutExercisesData)
+                  let exercises = try? JSONDecoder().decode([WorkoutExercise].self, from: workoutExercisesData),
+                  !exercises.isEmpty
             else { return [] }
-            return exercises
+            return [WorkoutRoutine(id: id, name: WorkoutRoutine.defaultName(at: 0), exercises: exercises)]
         }
-        set { workoutExercisesData = Self.encodeWorkout(newValue) }
+        set {
+            let routines = Array(newValue.prefix(WorkoutRoutine.maxRoutines))
+            workoutRoutinesData = routines.isEmpty ? nil : try? JSONEncoder().encode(routines)
+            workoutExercisesData = Self.encodeWorkout(routines.first?.exercises ?? [])
+        }
     }
 
-    var workoutSteps: [WorkoutStep] {
-        WorkoutPlan.steps(for: workoutExercises)
+    /// Programme prévu ce jour-là, selon la rotation.
+    func workoutRoutine(on date: Date, calendar: Calendar = .habitFlow) -> WorkoutRoutine? {
+        let routines = workoutRoutines
+        guard routines.count > 1 else { return routines.first }
+        let day = calendar.startOfDay(for: date)
+        let sessionsBefore = Set(
+            completions
+                .map { calendar.startOfDay(for: $0.day) }
+                .filter { $0 < day }
+        ).count
+        let index = WorkoutPlan.routineIndex(
+            completedSessionsBefore: sessionsBefore,
+            routineCount: routines.count
+        )
+        return routines[index]
     }
 
-    var workoutStepCount: Int {
-        WorkoutPlan.stepCount(for: workoutExercises)
+    func workoutExercises(on date: Date, calendar: Calendar = .habitFlow) -> [WorkoutExercise] {
+        workoutRoutine(on: date, calendar: calendar)?.exercises ?? []
     }
+
+    /// Exercices du programme du jour. Le setter remplace tout par un
+    /// programme unique.
+    var workoutExercises: [WorkoutExercise] {
+        get { workoutExercises(on: .now) }
+        set {
+            workoutRoutines = newValue.isEmpty
+                ? []
+                : [WorkoutRoutine(id: id, name: WorkoutRoutine.defaultName(at: 0), exercises: newValue)]
+        }
+    }
+
+    /// Tous les exercices, tous programmes confondus.
+    var allWorkoutExercises: [WorkoutExercise] {
+        workoutRoutines.flatMap(\.exercises)
+    }
+
+    func workoutSteps(on date: Date, calendar: Calendar = .habitFlow) -> [WorkoutStep] {
+        WorkoutPlan.steps(for: workoutExercises(on: date, calendar: calendar))
+    }
+
+    func workoutStepCount(on date: Date, calendar: Calendar = .habitFlow) -> Int {
+        WorkoutPlan.stepCount(for: workoutExercises(on: date, calendar: calendar))
+    }
+
+    var workoutSteps: [WorkoutStep] { workoutSteps(on: .now) }
+    var workoutStepCount: Int { workoutStepCount(on: .now) }
 
     var workoutProgress: [Date: Int] {
         get { Self.decodeDailyValues(workoutProgressData) }
@@ -340,20 +419,86 @@ extension Habit {
     func workoutDone(on date: Date, calendar: Calendar = .habitFlow) -> Int {
         WorkoutPlan.clampedProgress(
             workoutProgress[calendar.startOfDay(for: date)] ?? 0,
-            exercises: workoutExercises
+            exercises: workoutExercises(on: date, calendar: calendar)
         )
     }
 
     func setWorkoutDone(_ steps: Int, on date: Date, calendar: Calendar = .habitFlow) {
         var progress = workoutProgress
         let day = calendar.startOfDay(for: date)
-        let clamped = WorkoutPlan.clampedProgress(steps, exercises: workoutExercises)
+        let clamped = WorkoutPlan.clampedProgress(
+            steps,
+            exercises: workoutExercises(on: day, calendar: calendar)
+        )
         if clamped == 0 {
             progress.removeValue(forKey: day)
         } else {
             progress[day] = clamped
         }
         workoutProgress = progress
+    }
+
+    var clampedRestSeconds: Int {
+        min(max(workoutRestSeconds, 0), WorkoutPlan.maxRestSeconds)
+    }
+
+    var workoutLog: [WorkoutLogEntry] {
+        get {
+            guard let workoutLogData,
+                  let entries = try? JSONDecoder().decode([WorkoutLogEntry].self, from: workoutLogData)
+            else { return [] }
+            return entries
+        }
+        set {
+            let pruned = WorkoutHistory.pruned(newValue, now: .now)
+            workoutLogData = pruned.isEmpty ? nil : try? JSONEncoder().encode(pruned)
+        }
+    }
+
+    /// L'augmentation de difficulté est-elle à proposer ?
+    var isWorkoutIncreaseDue: Bool {
+        workoutAutoProgress && workoutSessionsSinceIncrease >= WorkoutPlan.sessionsBeforeIncrease
+    }
+
+    // MARK: - Objectif à échéance
+
+    var deadlineGoal: DeadlineGoal? {
+        get {
+            guard let deadlineGoalData else { return nil }
+            return try? JSONDecoder().decode(DeadlineGoal.self, from: deadlineGoalData)
+        }
+        set {
+            deadlineGoalData = newValue.flatMap { try? JSONEncoder().encode($0) }
+        }
+    }
+
+    func deadlineGoalProgress(now: Date = .now, calendar: Calendar = .habitFlow) -> DeadlineGoalProgress? {
+        guard let goal = deadlineGoal else { return nil }
+        let current: Int
+        switch goal.kind {
+        case .completions:
+            current = DeadlineGoalCalculator.completionsCount(
+                goal,
+                completionDays: completions.map(\.day),
+                calendar: calendar
+            )
+        case .exerciseBest:
+            guard let exerciseID = goal.exerciseID else { return nil }
+            current = WorkoutHistory.best(workoutLog, exerciseID: exerciseID, since: goal.start, calendar: calendar)
+        }
+        return DeadlineGoalCalculator.progress(for: goal, current: current, now: now, calendar: calendar)
+    }
+
+    // MARK: - Rappel adaptatif
+
+    /// Heure de rappel effective : l'heure choisie, ou celle déduite des
+    /// validations récentes si le rappel adaptatif est activé.
+    var effectiveReminderTime: (hour: Int, minute: Int) {
+        if reminderAdaptive,
+           let suggested = ReminderTiming.suggestedTime(from: completions.map(\.createdAt)) {
+            return suggested
+        }
+        return (min(max(reminderHour, 0), 23), min(max(reminderMinute, 0), 59))
     }
 
     fileprivate static func encodeWorkout(_ exercises: [WorkoutExercise]) -> Data? {

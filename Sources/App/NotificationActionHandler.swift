@@ -22,6 +22,20 @@ enum NotificationActionHandler {
                 // disponible et l'utilisateur peut ouvrir l'application.
             }
 
+        case NotificationService.Action.addQuantity:
+            do {
+                _ = try HabitService(context: context)
+                    .addQuantity(habit.effectiveQuantityStep, for: habit, on: .now)
+                refreshSharedState(context: context)
+                await NotificationService.shared.schedule(for: habit)
+            } catch {
+                // Voir ci-dessous.
+            }
+
+        case NotificationService.Action.startWorkout:
+            AppRouter.shared.showToday()
+            AppRouter.shared.startWorkout(habit)
+
         case NotificationService.Action.snooze:
             await NotificationService.shared.snooze(for: habit)
 

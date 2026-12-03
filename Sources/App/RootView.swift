@@ -53,6 +53,7 @@ struct RootView: View {
         .task {
             WidgetActionPerformer.drainPending()
             syncSharedState()
+            AutoBackupService.runIfDue(context: context, preferences: preferences)
             await reconcileNotifications()
         }
         .onChange(of: refreshToken) { _, _ in
@@ -62,6 +63,7 @@ struct RootView: View {
             guard phase == .active else { return }
             WidgetActionPerformer.drainPending()
             syncSharedState()
+            AutoBackupService.runIfDue(context: context, preferences: preferences)
             Task { await reconcileNotifications() }
         }
         .onOpenURL { url in

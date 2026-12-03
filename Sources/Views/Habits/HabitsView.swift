@@ -243,7 +243,11 @@ private struct HabitListRow: View {
                     }
                     if habit.completionMode == .workout {
                         Text("·")
-                        Text("\(habit.workoutExercises.count) exercice\(habit.workoutExercises.count > 1 ? "s" : "")")
+                        if habit.workoutRoutines.count > 1 {
+                            Text("\(habit.workoutRoutines.count) séances en rotation")
+                        } else {
+                            Text("\(habit.allWorkoutExercises.count) exercice\(habit.allWorkoutExercises.count > 1 ? "s" : "")")
+                        }
                     }
                 }
                 .font(.caption)

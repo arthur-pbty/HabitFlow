@@ -33,7 +33,47 @@ final class HabitEditorViewModel {
     var quantityUnit: String
     var quantityStep: Int
     var healthMetric: HealthMetric
-    var workoutExercises: [WorkoutExercise]
+    var workoutRoutines: [WorkoutRoutine]
+    var selectedRoutineIndex = 0
+    var workoutRestSeconds: Int
+    var workoutAutoProgress: Bool
+    var reminderAdaptive: Bool
+    var deadlineGoal: DeadlineGoal?
+
+    /// Exercices du programme en cours d'édition.
+    var workoutExercises: [WorkoutExercise] {
+        get {
+            guard workoutRoutines.indices.contains(selectedRoutineIndex) else { return [] }
+            return workoutRoutines[selectedRoutineIndex].exercises
+        }
+        set {
+            if workoutRoutines.isEmpty {
+                workoutRoutines = [WorkoutRoutine(name: WorkoutRoutine.defaultName(at: 0))]
+                selectedRoutineIndex = 0
+            }
+            let index = min(max(selectedRoutineIndex, 0), workoutRoutines.count - 1)
+            workoutRoutines[index].exercises = newValue
+        }
+    }
+
+    var hasEmptyRoutine: Bool {
+        workoutRoutines.isEmpty || workoutRoutines.contains { $0.exercises.isEmpty }
+    }
+
+    func addRoutine() {
+        guard workoutRoutines.count < WorkoutRoutine.maxRoutines else { return }
+        if workoutRoutines.isEmpty {
+            workoutRoutines = [WorkoutRoutine(name: WorkoutRoutine.defaultName(at: 0))]
+        }
+        workoutRoutines.append(WorkoutRoutine(name: WorkoutRoutine.defaultName(at: workoutRoutines.count)))
+        selectedRoutineIndex = workoutRoutines.count - 1
+    }
+
+    func removeSelectedRoutine() {
+        guard workoutRoutines.count > 1, workoutRoutines.indices.contains(selectedRoutineIndex) else { return }
+        workoutRoutines.remove(at: selectedRoutineIndex)
+        selectedRoutineIndex = min(selectedRoutineIndex, workoutRoutines.count - 1)
+    }
     /// Modèle appliqué, affiché comme rappel dans l'éditeur.
     var appliedTemplateName: String?
 
@@ -58,7 +98,7 @@ final class HabitEditorViewModel {
         if timerGoalMinutes < 1 || timerGoalMinutes > 1_440 { return false }
         if cycleWeeks < 1 || cycleWeeks > HabitSnapshot.maxCycleWeeks { return false }
         if timesPerMonth < 1 || timesPerMonth > HabitSnapshot.maxMonthlyTarget { return false }
-        if completionMode == .workout, workoutExercises.isEmpty { return false }
+        if completionMode == .workout, hasEmptyRoutine { return false }
         if completionMode == .quantity {
             if quantityGoal < 1 || quantityGoal > QuantityMath.maxGoal { return false }
             if quantityStep < 1 || quantityStep > QuantityMath.maxStep { return false }
@@ -82,8 +122,10 @@ final class HabitEditorViewModel {
         if usesLetterIcon, sanitizedLetter.isEmpty {
             return "Saisissez une lettre ou choisissez un symbole."
         }
-        if completionMode == .workout, workoutExercises.isEmpty {
-            return "Ajoutez au moins un exercice à la séance."
+        if completionMode == .workout, hasEmptyRoutine {
+            return workoutRoutines.count > 1
+                ? "Chaque séance de la rotation doit avoir au moins un exercice."
+                : "Ajoutez au moins un exercice à la séance."
         }
         if completionMode == .quantity, quantityGoal < 1 {
             return "Indiquez une quantité à atteindre."
@@ -124,7 +166,11 @@ final class HabitEditorViewModel {
         self.quantityUnit = habit?.quantityUnit ?? ""
         self.quantityStep = habit?.effectiveQuantityStep ?? 1
         self.healthMetric = habit?.healthMetric ?? .none
-        self.workoutExercises = habit?.workoutExercises ?? []
+        self.workoutRoutines = habit?.workoutRoutines ?? []
+        self.workoutRestSeconds = habit?.clampedRestSeconds ?? WorkoutPlan.defaultRestSeconds
+        self.workoutAutoProgress = habit?.workoutAutoProgress ?? false
+        self.reminderAdaptive = habit?.reminderAdaptive ?? false
+        self.deadlineGoal = habit?.deadlineGoal
     }
 
     /// Remplit le formulaire à partir d'un modèle d'habitude.
@@ -148,7 +194,10 @@ final class HabitEditorViewModel {
         quantityUnit = template.quantityUnit
         quantityStep = max(1, template.quantityStep)
         healthMetric = template.healthMetric
-        workoutExercises = template.workoutExercises
+        workoutRoutines = template.workoutExercises.isEmpty
+            ? []
+            : [WorkoutRoutine(name: WorkoutRoutine.defaultName(at: 0), exercises: template.workoutExercises)]
+        selectedRoutineIndex = 0
         appliedTemplateName = template.name
     }
 
@@ -243,14 +292,24 @@ final class HabitEditorViewModel {
         habit.quantityStep = min(max(quantityStep, 1), QuantityMath.maxStep)
         habit.healthMetric = completionMode == .quantity ? healthMetric : .none
         if completionMode == .workout {
-            habit.workoutExercises = workoutExercises
-                .prefix(WorkoutPlan.maxExercises)
-                .map { exercise in
-                    var copy = exercise.clamped
-                    copy.name = exercise.displayName
-                    return copy
-                }
+            habit.workoutRoutines = workoutRoutines.enumerated().map { index, routine in
+                var copy = routine
+                let trimmed = routine.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                copy.name = trimmed.isEmpty ? WorkoutRoutine.defaultName(at: index) : trimmed
+                copy.exercises = routine.exercises
+                    .prefix(WorkoutPlan.maxExercises)
+                    .map { exercise in
+                        var clamped = exercise.clamped
+                        clamped.name = exercise.displayName
+                        return clamped
+                    }
+                return copy
+            }
+            habit.workoutRestSeconds = min(max(workoutRestSeconds, 0), WorkoutPlan.maxRestSeconds)
+            habit.workoutAutoProgress = workoutAutoProgress
         }
+        habit.reminderAdaptive = reminderAdaptive
+        habit.deadlineGoal = deadlineGoal
         if previousMode == .timer, completionMode != .timer {
             habit.timerRunningSince = nil
         }

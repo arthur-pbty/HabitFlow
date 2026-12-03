@@ -66,7 +66,7 @@ struct HabitService {
             addSimpleCompletion(for: habit, on: day)
         case .workout:
             if addSimpleCompletion(for: habit, on: day) {
-                habit.setWorkoutDone(habit.workoutStepCount, on: day, calendar: calendar)
+                habit.setWorkoutDone(habit.workoutStepCount(on: day, calendar: calendar), on: day, calendar: calendar)
             }
         }
         habit.updatedAt = .now
@@ -99,7 +99,7 @@ struct HabitService {
                 case .workout:
                     added = addSimpleCompletion(for: habit, on: date)
                     if added {
-                        habit.setWorkoutDone(habit.workoutStepCount, on: date, calendar: calendar)
+                        habit.setWorkoutDone(habit.workoutStepCount(on: date, calendar: calendar), on: date, calendar: calendar)
                     }
                 }
                 if !added { break }
@@ -311,26 +311,60 @@ struct HabitService {
     /// Fixe le nombre d'étapes faites ce jour-là. La séance terminée ajoute
     /// une validation ; revenir en arrière la retire.
     ///
+    /// - Parameter value: ce qui a vraiment été fait sur l'étape qui vient
+    ///   d'être franchie (répétitions ou secondes), enregistré dans le
+    ///   journal des performances.
     /// - Returns: `true` si la séance vient d'être terminée.
     @discardableResult
-    func setWorkoutProgress(_ steps: Int, for habit: Habit, on date: Date = .now) throws -> Bool {
+    func setWorkoutProgress(
+        _ steps: Int,
+        for habit: Habit,
+        on date: Date = .now,
+        value: Int? = nil
+    ) throws -> Bool {
         guard habit.completionMode == .workout else { return false }
         let day = calendar.startOfDay(for: date)
         guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
 
-        let total = habit.workoutStepCount
+        let plan = habit.workoutSteps(on: day, calendar: calendar)
+        let total = plan.count
         guard total > 0 else { return false }
+        let previous = habit.workoutDone(on: day, calendar: calendar)
         let clamped = min(max(steps, 0), total)
         let dayCompletions = completions(for: habit, on: day)
         var finished = false
 
+        if clamped > previous {
+            var log = habit.workoutLog
+            for index in previous..<clamped {
+                let step = plan[index]
+                let target = step.exercise.kind == .reps
+                    ? step.exercise.clampedReps
+                    : step.exercise.clampedSeconds
+                let done = index == clamped - 1 ? (value ?? target) : target
+                guard done > 0 else { continue }
+                log.append(WorkoutLogEntry(
+                    day: day,
+                    exerciseID: step.exercise.id,
+                    exerciseName: step.exercise.displayName,
+                    kind: step.exercise.kind,
+                    value: done,
+                    step: index
+                ))
+            }
+            habit.workoutLog = log
+        } else if clamped < previous {
+            removeWorkoutLog(for: habit, on: day, fromStep: clamped)
+        }
+
         if clamped == total {
             if dayCompletions.isEmpty, addSimpleCompletion(for: habit, on: day) {
                 finished = true
+                if habit.workoutAutoProgress {
+                    habit.workoutSessionsSinceIncrease += 1
+                }
             }
         } else {
-            // Une séance défaite ne compte plus ; la note éventuelle est perdue
-            // seulement si elle était sur cette validation.
             for completion in dayCompletions {
                 context.delete(completion)
             }
@@ -339,6 +373,33 @@ struct HabitService {
         habit.updatedAt = .now
         try context.save()
         return finished
+    }
+
+    /// Applique l'augmentation de difficulté au programme indiqué.
+    func applyWorkoutIncrease(for habit: Habit, routineID: UUID) throws {
+        var routines = habit.workoutRoutines
+        if let index = routines.firstIndex(where: { $0.id == routineID }) {
+            routines[index].exercises = WorkoutPlan.progressed(routines[index].exercises)
+            habit.workoutRoutines = routines
+        }
+        habit.workoutSessionsSinceIncrease = 0
+        habit.updatedAt = .now
+        try context.save()
+    }
+
+    /// Reporte la proposition à quelques séances plus tard.
+    func postponeWorkoutIncrease(for habit: Habit) throws {
+        habit.workoutSessionsSinceIncrease = 0
+        try context.save()
+    }
+
+    private func removeWorkoutLog(for habit: Habit, on date: Date, fromStep step: Int) {
+        let day = calendar.startOfDay(for: date)
+        let log = habit.workoutLog
+        let kept = log.filter { !(calendar.isDate($0.day, inSameDayAs: day) && $0.step >= step) }
+        if kept.count != log.count {
+            habit.workoutLog = kept
+        }
     }
 
     // MARK: - Helpers de validation
@@ -482,6 +543,7 @@ struct HabitService {
         }
         if habit.completionMode == .workout {
             habit.setWorkoutDone(0, on: day, calendar: calendar)
+            removeWorkoutLog(for: habit, on: day, fromStep: 0)
         }
     }
 
@@ -522,6 +584,7 @@ struct HabitService {
         }
         if habit.completionMode == .workout {
             habit.setWorkoutDone(0, on: last.day, calendar: calendar)
+            removeWorkoutLog(for: habit, on: last.day, fromStep: 0)
         }
         context.delete(last)
     }

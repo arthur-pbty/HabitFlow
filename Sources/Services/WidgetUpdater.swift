@@ -117,7 +117,7 @@ enum WidgetUpdater {
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
             return WorkoutPlan.fraction(
                 done: habit.workoutDone(on: date, calendar: calendar),
-                exercises: habit.workoutExercises
+                exercises: habit.workoutExercises(on: date, calendar: calendar)
             )
         case .simple:
             if habit.isTargetReached(on: date, calendar: calendar) { return 1 }
@@ -138,9 +138,10 @@ enum WidgetUpdater {
     ) -> String? {
         if habit.completionMode == .workout, !habit.isCompleted(on: date, calendar: calendar) {
             let done = habit.workoutDone(on: date, calendar: calendar)
-            return done > 0
-                ? "\(done)/\(habit.workoutStepCount) étapes"
-                : WorkoutPlan.summary(for: habit.workoutExercises)
+            let steps = habit.workoutSteps(on: date, calendar: calendar)
+            guard done < steps.count else { return nil }
+            let next = steps[done]
+            return "Suivant : \(next.exercise.displayName) \(next.exercise.compactLabel)"
         }
         if habit.completionMode == .quantity {
             return QuantityMath.label(

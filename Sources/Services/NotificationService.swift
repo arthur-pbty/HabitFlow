@@ -32,11 +32,15 @@ final class NotificationService {
         static let validate = "habitflow.action.validate"
         static let snooze = "habitflow.action.snooze"
         static let startTimer = "habitflow.action.startTimer"
+        static let addQuantity = "habitflow.action.addQuantity"
+        static let startWorkout = "habitflow.action.startWorkout"
     }
 
     enum Category {
         static let simple = "habitflow.category.simple"
         static let timer = "habitflow.category.timer"
+        static let quantity = "habitflow.category.quantity"
+        static let workout = "habitflow.category.workout"
     }
 
 
@@ -72,7 +76,40 @@ final class NotificationService {
             options: []
         )
 
-        UNUserNotificationCenter.current().setNotificationCategories([simple, timer])
+        let addQuantity = UNNotificationAction(
+            identifier: Action.addQuantity,
+            title: "Ajouter",
+            options: []
+        )
+        let reachGoal = UNNotificationAction(
+            identifier: Action.validate,
+            title: "Objectif atteint",
+            options: []
+        )
+        let startWorkout = UNNotificationAction(
+            identifier: Action.startWorkout,
+            title: "Commencer la séance",
+            options: [.foreground]
+        )
+        let workoutDone = UNNotificationAction(
+            identifier: Action.validate,
+            title: "Séance faite",
+            options: []
+        )
+        let quantity = UNNotificationCategory(
+            identifier: Category.quantity,
+            actions: [addQuantity, reachGoal, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+        let workout = UNNotificationCategory(
+            identifier: Category.workout,
+            actions: [startWorkout, workoutDone, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+
+        UNUserNotificationCenter.current().setNotificationCategories([simple, timer, quantity, workout])
     }
 
     private struct Candidate {
@@ -184,8 +221,8 @@ final class NotificationService {
         guard limit > 0 else { return [] }
 
         let today = calendar.startOfDay(for: now)
-        let mainMinutes = min(max(habit.reminderHour, 0), 23) * 60
-            + min(max(habit.reminderMinute, 0), 59)
+        let reminderTime = habit.effectiveReminderTime
+        let mainMinutes = reminderTime.hour * 60 + reminderTime.minute
         let leadMinutes = min(max(habit.reminderLeadMinutes, 0), 720)
         let repeatMinutes = min(max(habit.reminderRepeatMinutes, 0), 720)
 
@@ -281,9 +318,12 @@ final class NotificationService {
 
         content.sound = .default
         content.threadIdentifier = "habitflow.reminders"
-        content.categoryIdentifier = habit.completionMode == .timer
-            ? Category.timer
-            : Category.simple
+        switch habit.completionMode {
+        case .timer: content.categoryIdentifier = Category.timer
+        case .quantity: content.categoryIdentifier = Category.quantity
+        case .workout: content.categoryIdentifier = Category.workout
+        case .simple: content.categoryIdentifier = Category.simple
+        }
         content.userInfo = ["habitID": habit.id.uuidString]
         return content
     }
