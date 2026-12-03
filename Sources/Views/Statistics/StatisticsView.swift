@@ -9,6 +9,8 @@ struct StatisticsView: View {
 
     @State private var model = StatisticsViewModel()
 
+    private var calendar: Calendar { .habitFlow }
+
     private var refreshToken: String {
         habits
             .map { "\($0.id.uuidString):\($0.updatedAt.timeIntervalSince1970):\($0.isPaused)" }
@@ -30,6 +32,7 @@ struct StatisticsView: View {
                     progressionSection
                     activitySection
                     weeklyChartSection
+                    annualSection
                     weekdaySection
                     monthlySection
                     habitBreakdownSection
@@ -251,6 +254,97 @@ struct StatisticsView: View {
         }
     }
 
+    // MARK: - Année
+
+    private var annualSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Année en un regard", detail: "12 derniers mois")
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    annualMetric(
+                        symbol: "percent",
+                        title: "Réussite",
+                        value: AppFormatters.percentage(model.annual.fraction),
+                        tint: .blue
+                    )
+                    annualMetric(
+                        symbol: "checkmark.circle",
+                        title: "Validations",
+                        value: "\(model.annual.completed)",
+                        tint: .accentColor
+                    )
+                    annualMetric(
+                        symbol: "star",
+                        title: "Meilleur jour",
+                        value: model.bestWeekday?.weekday.shortName ?? "—",
+                        tint: .orange
+                    )
+                }
+
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ],
+                    spacing: 14
+                ) {
+                    ForEach(model.monthlyActivity) { month in
+                        MonthHeatmapCard(
+                            month: month,
+                            days: model.annualActivity.filter {
+                                calendar.isDate($0.date, equalTo: month.monthStart, toGranularity: .month)
+                            },
+                            calendar: calendar
+                        )
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    Text("Moins")
+                    ForEach([0.05, 0.2, 0.45, 0.7, 1.0], id: \.self) { level in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(
+                                level < 0.1
+                                    ? Color.primary.opacity(0.06)
+                                    : Color.accentColor.opacity(level)
+                            )
+                            .frame(width: 10, height: 10)
+                    }
+                    Text("Plus")
+                    Spacer()
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+            .cardBackground()
+        }
+    }
+
+    private func annualMetric(
+        symbol: String,
+        title: String,
+        value: String,
+        tint: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - Jours de la semaine
 
     private var weekdaySection: some View {
@@ -292,7 +386,7 @@ struct StatisticsView: View {
 
     private var monthlySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Rapport mensuel", detail: "Six derniers mois")
+            SectionHeader(title: "Tendance mensuelle", detail: "Douze derniers mois")
 
             VStack(alignment: .leading, spacing: 12) {
                 Chart(model.monthlyActivity) { month in
@@ -321,7 +415,7 @@ struct StatisticsView: View {
                     }
                 }
                 .frame(height: 150)
-                .accessibilityLabel("Taux de réussite des six derniers mois")
+                .accessibilityLabel("Taux de réussite des douze derniers mois")
 
                 VStack(spacing: 8) {
                     ForEach(model.monthlyActivity) { month in
@@ -419,5 +513,74 @@ struct StatisticsView: View {
             Text(label)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Mini-calendrier d'un mois pour la carte annuelle.
+private struct MonthHeatmapCard: View {
+    let month: MonthActivity
+    let days: [DayActivity]
+    let calendar: Calendar
+
+    private var leadingBlanks: Int {
+        let weekday = calendar.component(.weekday, from: month.monthStart)
+        return (weekday + 5) % 7
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(
+                    month.monthStart.formatted(
+                        .dateTime.month(.abbreviated).locale(AppFormatters.frenchLocale)
+                    )
+                )
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+
+                Spacer(minLength: 4)
+
+                Text(AppFormatters.percentage(month.fraction))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7),
+                spacing: 2
+            ) {
+                ForEach(0..<leadingBlanks, id: \.self) { _ in
+                    Color.clear.frame(height: 9)
+                }
+                ForEach(days) { day in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(color(for: day))
+                        .frame(height: 9)
+                        .accessibilityElement()
+                        .accessibilityLabel(AppFormatters.shortDate(day.date))
+                        .accessibilityValue(accessibilityValue(for: day))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func color(for day: DayActivity) -> Color {
+        if day.completed == 0 {
+            return day.expected > 0
+                ? Color.accentColor.opacity(0.14)
+                : Color.primary.opacity(0.06)
+        }
+        let fraction = day.expected > 0
+            ? min(1, Double(day.completed) / Double(day.expected))
+            : 1
+        return Color.accentColor.opacity(0.35 + 0.65 * fraction)
+    }
+
+    private func accessibilityValue(for day: DayActivity) -> String {
+        if day.expected == 0 {
+            return day.completed > 0 ? "\(day.completed) validation" : "Aucune occasion"
+        }
+        return "\(day.completed) sur \(day.expected)"
     }
 }

@@ -1,21 +1,12 @@
 import SwiftUI
 import SwiftData
 
-enum AppTab: Hashable {
-    case today
-    case habits
-    case statistics
-    case calendar
-    case settings
-}
-
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: [SortDescriptor(\Habit.sortOrder), SortDescriptor(\Habit.createdAt)])
     private var habits: [Habit]
 
-    @State private var selectedTab: AppTab = .today
     @Bindable private var router = AppRouter.shared
 
     /// Déclenche le rafraîchissement du widget et des Live Activities à chaque
@@ -30,7 +21,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $router.selectedTab) {
             NavigationStack {
                 DashboardView()
             }
@@ -84,10 +75,16 @@ struct RootView: View {
             syncSharedState()
             Task { await reconcileNotifications() }
         }
+        .onOpenURL { url in
+            router.handle(url: url)
+        }
         .sheet(item: $router.pendingHabit) { habit in
             NavigationStack {
                 HabitDetailView(habit: habit)
             }
+        }
+        .fullScreenCover(item: $router.pendingTimerHabit) { habit in
+            TimerFocusView(habit: habit)
         }
     }
 

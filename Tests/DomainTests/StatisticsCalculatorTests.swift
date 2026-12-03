@@ -635,6 +635,50 @@ final class StatisticsCalculatorTests: XCTestCase {
         XCTAssertEqual(stats.successRate, 1, accuracy: 0.0001)
     }
 
+    // MARK: - Année
+
+    func testAnnualActivityCoversTwelveMonths() {
+        let habit = snapshot(
+            created: day(2025, 12, 1),
+            completions: [
+                day(2025, 12, 15), day(2026, 1, 10), day(2026, 3, 3),
+                day(2026, 6, 1), day(2026, 6, 8)
+            ]
+        )
+        let now = noons(2026, 6, 8)
+        let days = calculator().dailyActivity(for: [habit], days: 365, now: now)
+        let months = calculator().monthlyActivity(for: [habit], months: 12, now: now)
+
+        XCTAssertEqual(days.count, 365)
+        XCTAssertEqual(days.last?.date, day(2026, 6, 8))
+        XCTAssertEqual(months.count, 12)
+        XCTAssertEqual(months.last?.monthStart, day(2026, 6, 1))
+        XCTAssertEqual(months.first?.monthStart, day(2025, 7, 1))
+        XCTAssertEqual(months.reduce(0) { $0 + $1.completed }, 5)
+        XCTAssertEqual(days.reduce(0) { $0 + $1.completed }, 5)
+    }
+
+    func testAnnualBestWeekdayUsesOnlyObservedDays() {
+        let habit = snapshot(
+            created: day(2026, 1, 1),
+            completions: [
+                day(2026, 6, 1), day(2026, 6, 2), day(2026, 6, 3),
+                day(2026, 6, 8)
+            ]
+        )
+        let now = noons(2026, 6, 8)
+        let weekdays = calculator().weekdaySuccess(for: [habit], days: 365, now: now)
+        let best = weekdays
+            .filter { $0.expected > 0 }
+            .max { $0.rate < $1.rate }
+
+        XCTAssertEqual(best?.weekday, .monday)
+        XCTAssertEqual(best?.completed, 2)
+        XCTAssertEqual(best?.expected, 23)
+        XCTAssertEqual(best?.rate, 2.0 / 23.0)
+        XCTAssertTrue(weekdays.allSatisfy { $0.expected > 0 })
+    }
+
     func testWeekdaySuccessAggregatesByWeekday() {
         let habit = snapshot(
             created: day(2026, 6, 1),

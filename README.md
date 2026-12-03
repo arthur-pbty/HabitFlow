@@ -22,8 +22,9 @@ ne dépend d'aucun service externe.
 > l'environnement de développement de ce dépôt, qui ne dispose ni de Xcode ni
 > d'un SDK iOS. Voir la section « Limites connues ».
 >
-> Version 1.2.0 (build 3) : widget « Aujourd'hui », Live Activity du minuteur,
-> actions de notification, statistiques avancées et fréquences flexibles.
+> Version 1.3.0 (build 4) : sauvegarde exportable, App Intents Siri et
+> Raccourcis, widget « Semaine » et écran verrouillé, statistiques annuelles et
+> minuteur immersif.
 
 ## Sommaire
 
@@ -79,7 +80,10 @@ ne dépend d'aucun service externe.
 - Les validations multiples d'une même journée sont comptées séparément.
 - Progression de la semaine et du mois.
 - Graphique d'activité sur 7, 30 ou 90 jours (validations et occasions prévues).
-- Histogramme des huit dernières semaines et rapport des six derniers mois.
+- Histogramme des huit dernières semaines.
+- Statistiques annuelles : heatmap des douze derniers mois, activité
+  quotidienne sur 365 jours, meilleur jour de la semaine et tendance mensuelle
+  sur douze mois.
 - Taux de réussite par jour de la semaine sur la fenêtre choisie.
 - Série exprimée en jours, semaines, mois ou cycles selon la fréquence.
 - Détail par habitude : taux de réussite, série, record, pause.
@@ -98,6 +102,8 @@ ne dépend d'aucun service externe.
 - Heatmap configurable sur 7, 14, 21, 30, 60 ou 90 jours, avec 21 jours par
   défaut.
 - Carte de minuteur avec temps cumulé, progression et commandes.
+- Minuteur immersif en plein écran : grand anneau, démarrage et pause, ajustement
+  par minute, écran maintenu allumé, son discret et retour haptique à l'objectif.
 - Nombre de validations du jour ou de la semaine selon la fréquence.
 
 ### Réglages
@@ -106,6 +112,12 @@ ne dépend d'aucun service externe.
 - État des autorisations de notifications.
 - Explication avant toute demande d'autorisation.
 - Accès direct aux réglages iOS en cas de refus.
+- Export de toutes les données dans un fichier JSON local.
+- Restauration d'une sauvegarde après confirmation, avec conservation des
+  identifiants et de l'historique.
+- Export de toutes les données dans un fichier JSON local.
+- Restauration d'une sauvegarde après confirmation, avec conservation des
+  identifiants et de l'historique.
 - Réinitialisation des habitudes ou suppression totale des données.
 - Informations de version et de confidentialité.
 
@@ -136,12 +148,27 @@ ne dépend d'aucun service externe.
 
 - Widget « Aujourd'hui » en petit et moyen format : progression, habitudes
   prévues et validation rapide d'une habitude par lien profond.
+- Widget « Semaine » en moyen et grand format : barres quotidiennes, total de
+  validations, occasions et taux de réussite.
+- Widgets d'écran verrouillé pour « Aujourd'hui » : anneau circulaire, résumé
+  rectangulaire et ligne compacte.
 - Instantané partagé par App Group (`group.fr.arthurp.habitflow`) : l'extension
   ne dépend ni de SwiftData ni de l'ouverture de l'application.
 - Live Activity du minuteur sur l'écran verrouillé et dans le Dynamic Island,
   avec temps écoulé, objectif et anneau de progression.
 - Démarrage, pause et fin automatique de la Live Activity avec le minuteur.
 - Repli propre sur un contenu d'exemple si l'instantané partagé est absent.
+
+### Siri, Raccourcis et bouton Action
+
+- App Intents en français pour valider une habitude, démarrer un minuteur et
+  ouvrir la journée.
+- Choix de l'habitude parmi les habitudes actives, avec noms et symboles.
+- Validation exécutée en arrière-plan, sans ouvrir l'application.
+- Démarrage du minuteur qui ouvre directement le minuteur immersif.
+- Raccourcis proposés automatiquement dans l'application Raccourcis et par Siri.
+- Liens profonds `habitflow://today`, `habitflow://habit/<uuid>` et
+  `habitflow://timer/<uuid>` pris en charge à froid comme à chaud.
 
 ### Interface
 

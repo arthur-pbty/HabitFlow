@@ -22,6 +22,9 @@ final class StatisticsViewModel {
     var weeklyActivity: [WeekActivity] = []
     var monthlyActivity: [MonthActivity] = []
     var weekdaySuccess: [WeekdaySuccess] = []
+    var annualActivity: [DayActivity] = []
+    var annual: ProgressSummary = .init()
+    var bestWeekday: WeekdaySuccess?
     var habitRows: [HabitStatRow] = []
     var chartDays = 7
     var lastRefresh = Date.now
@@ -34,8 +37,18 @@ final class StatisticsViewModel {
         aggregate = calculator.aggregate(snapshots, now: now)
         dailyActivity = calculator.dailyActivity(for: snapshots, days: chartDays, now: now)
         weeklyActivity = calculator.weeklyActivity(for: snapshots, weeks: 8, now: now)
-        monthlyActivity = calculator.monthlyActivity(for: snapshots, months: 6, now: now)
+        monthlyActivity = calculator.monthlyActivity(for: snapshots, months: 12, now: now)
         weekdaySuccess = calculator.weekdaySuccess(for: snapshots, days: chartDays, now: now)
+
+        annualActivity = calculator.dailyActivity(for: snapshots, days: 365, now: now)
+        let annualCompleted = monthlyActivity.reduce(0) { $0 + $1.completed }
+        let annualExpected = monthlyActivity.reduce(0) { $0 + $1.expected }
+        annual = ProgressSummary(completed: annualCompleted, expected: annualExpected)
+
+        let annualWeekdays = calculator.weekdaySuccess(for: snapshots, days: 365, now: now)
+        bestWeekday = annualWeekdays
+            .filter { $0.expected > 0 }
+            .max { lhs, rhs in lhs.rate < rhs.rate }
 
         habitRows = habits
             .map { habit in

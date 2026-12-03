@@ -36,13 +36,62 @@ enum WidgetUpdater {
             day: day,
             completed: completed,
             due: due.count,
-            habits: entries
+            habits: entries,
+            week: weekSummary(for: active, now: now, calendar: calendar)
+        )
+    }
+
+    /// Agrège la semaine en cours pour le widget « Semaine » et les
+    /// accessoires de l'écran verrouillé.
+    private static func weekSummary(
+        for habits: [Habit],
+        now: Date,
+        calendar: Calendar
+    ) -> WidgetWeekSummary {
+        let today = calendar.startOfDay(for: now)
+        let interval = calendar.dateInterval(of: .weekOfYear, for: today)
+        let start = calendar.startOfDay(for: interval?.start ?? today)
+
+        let days = (0..<7).compactMap { offset -> WidgetDayEntry? in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else {
+                return nil
+            }
+            let day = calendar.startOfDay(for: date)
+            let isFuture = day > today
+            let expected = isFuture
+                ? 0
+                : habits.filter { $0.isDue(on: day, now: now, calendar: calendar) }.count
+            let completed = isFuture
+                ? 0
+                : habits.filter { $0.isCompleted(on: day, calendar: calendar) }.count
+            return WidgetDayEntry(
+                date: day,
+                completed: completed,
+                expected: expected,
+                isFuture: isFuture
+            )
+        }
+
+        let summary = interval.map {
+            StatisticsCalculator(calendar: calendar).progress(
+                for: habits.map(\.snapshot),
+                in: $0,
+                now: now
+            )
+        } ?? ProgressSummary()
+
+        return WidgetWeekSummary(
+            start: start,
+            completed: summary.completed,
+            expected: summary.expected,
+            days: days
         )
     }
 
     static func refresh(habits: [Habit], now: Date = .now) {
         WidgetSnapshotStore.save(snapshot(for: habits, now: now))
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.widgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.weekWidgetKind)
     }
 
     static func refresh(context: ModelContext, now: Date = .now) {

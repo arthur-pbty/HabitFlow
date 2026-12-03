@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 import UserNotifications
 import UIKit
 
@@ -11,10 +12,15 @@ struct SettingsView: View {
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var activeAlert: SettingsAlert?
     @State private var pendingDataAction: DataAction?
+    @State private var exportDocument: BackupDocument?
+    @State private var isExporting = false
+    @State private var isImporting = false
+    @State private var pendingImport: HabitFlowBackup?
+    @State private var showingRestoreConfirmation = false
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
         return "\(version) (\(build))"
     }
 
@@ -65,6 +71,44 @@ struct SettingsView: View {
         } message: { action in
             Text(action.message)
         }
+        .fileExporter(
+            isPresented: $isExporting,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: BackupService.suggestedFilename()
+        ) { result in
+            switch result {
+            case .success:
+                Haptics.success()
+            case .failure(let error):
+                activeAlert = .error(error.localizedDescription)
+            }
+        }
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [.json]
+        ) { result in
+            handleImport(result)
+        }
+        .confirmationDialog(
+            "Restaurer cette sauvegarde ?",
+            isPresented: $showingRestoreConfirmation,
+            titleVisibility: .visible,
+            presenting: pendingImport
+        ) { backup in
+            Button("Restaurer", role: .destructive) {
+                restore(backup)
+            }
+            Button("Annuler", role: .cancel) {
+                pendingImport = nil
+            }
+        } message: { backup in
+            Text(
+                "La sauvegarde du \(AppFormatters.fullDate(backup.exportedAt)) contient "
+                    + "\(backup.habits.count) habitude\(backup.habits.count > 1 ? "s" : "") "
+                    + "et leur historique. Les données actuelles seront remplacées."
+            )
+        }
         .alert(item: $activeAlert) { alert in
             switch alert {
             case .notificationPrimer:
@@ -95,6 +139,14 @@ struct SettingsView: View {
                 Alert(
                     title: Text("Données supprimées"),
                     message: Text("Toutes les données de HabitFlow ont été effacées de cet iPhone."),
+                    dismissButton: .default(Text("OK"))
+                )
+            case .restoreDone(let count):
+                Alert(
+                    title: Text("Sauvegarde restaurée"),
+                    message: Text(
+                        "\(count) habitude\(count > 1 ? "s" : "") et leur historique ont été restaurés. Les rappels et le widget ont été resynchronisés."
+                    ),
                     dismissButton: .default(Text("OK"))
                 )
             case .error(let message):
@@ -211,6 +263,18 @@ struct SettingsView: View {
 
     private var dataSection: some View {
         Section {
+            Button {
+                exportBackup()
+            } label: {
+                Label("Exporter une sauvegarde", systemImage: "square.and.arrow.up")
+            }
+
+            Button {
+                isImporting = true
+            } label: {
+                Label("Restaurer une sauvegarde", systemImage: "square.and.arrow.down")
+            }
+
             Button("Réinitialiser les habitudes", role: .destructive) {
                 pendingDataAction = .reset
             }
@@ -219,9 +283,70 @@ struct SettingsView: View {
                 pendingDataAction = .deleteAll
             }
         } header: {
-            Text("Données")
+            Text("Sauvegarde et données")
         } footer: {
-            Text("La réinitialisation efface les habitudes et l'historique. La suppression totale efface également vos préférences et vos rappels.")
+            Text("La sauvegarde est un fichier JSON local contenant vos habitudes, votre historique et vos préférences. Conservez-la avant de réinstaller l'application ou de renouveler sa signature. La réinitialisation efface les habitudes et l'historique ; la suppression totale efface également vos préférences et vos rappels.")
+        }
+    }
+
+    private func exportBackup() {
+        do {
+            let backup = try BackupService.makeBackup(context: context, preferences: preferences)
+            exportDocument = BackupDocument(data: try BackupService.encode(backup))
+            isExporting = true
+            Haptics.selection()
+        } catch {
+            Haptics.warning()
+            activeAlert = .error(error.localizedDescription)
+        }
+    }
+
+    private func handleImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { url.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let data = try Data(contentsOf: url)
+                pendingImport = try BackupService.decode(data)
+                showingRestoreConfirmation = true
+            } catch {
+                Haptics.warning()
+                activeAlert = .error(error.localizedDescription)
+            }
+        case .failure(let error):
+            let cancelled = (error as? CocoaError)?.code == .userCancelled
+            if !cancelled {
+                Haptics.warning()
+                activeAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func restore(_ backup: HabitFlowBackup) {
+        Task { @MainActor in
+            await NotificationService.shared.cancelAll()
+            do {
+                let restored = try BackupService.restore(backup, context: context)
+                preferences.theme = ThemePreference(rawValue: backup.preferences.theme) ?? .system
+                preferences.notificationsExplained = backup.preferences.notificationsExplained
+
+                for habit in restored where habit.reminderEnabled && !habit.isPaused {
+                    await NotificationService.shared.schedule(for: habit)
+                }
+                WidgetUpdater.refresh(context: context)
+                LiveActivityManager.shared.endAll()
+
+                pendingImport = nil
+                Haptics.success()
+                activeAlert = .restoreDone(restored.count)
+            } catch {
+                pendingImport = nil
+                Haptics.warning()
+                activeAlert = .error(error.localizedDescription)
+            }
         }
     }
 
@@ -322,6 +447,7 @@ private enum SettingsAlert: Identifiable {
     case notificationsDenied
     case resetDone
     case deleteAllDone
+    case restoreDone(Int)
     case error(String)
 
     var id: String {
@@ -330,6 +456,7 @@ private enum SettingsAlert: Identifiable {
         case .notificationsDenied: "notificationsDenied"
         case .resetDone: "resetDone"
         case .deleteAllDone: "deleteAllDone"
+        case .restoreDone: "restoreDone"
         case .error: "error"
         }
     }

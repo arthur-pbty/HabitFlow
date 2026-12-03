@@ -10,6 +10,8 @@ enum HabitFlowShared {
     static let appGroupIdentifier = "group.fr.arthurp.habitflow"
     /// Identifiant du widget « Aujourd'hui ».
     static let widgetKind = "HabitFlowTodayWidget"
+    /// Identifiant du widget « Semaine ».
+    static let weekWidgetKind = "HabitFlowWeekWidget"
     /// Clé de l'instantané JSON dans le stockage partagé.
     static let snapshotKey = "habitflow.widget.snapshot.v1"
     /// Schéma d'URL pour ouvrir une habitude depuis le widget ou une notification.
@@ -28,6 +30,35 @@ struct WidgetHabitEntry: Codable, Identifiable, Hashable, Sendable {
     let detail: String?
 }
 
+/// Activité agrégée d'une journée dans le widget hebdomadaire.
+struct WidgetDayEntry: Codable, Identifiable, Hashable, Sendable {
+    let date: Date
+    let completed: Int
+    let expected: Int
+    /// Indique un jour à venir, affiché sans barre de progression.
+    let isFuture: Bool
+
+    var id: Date { date }
+
+    var fraction: Double {
+        guard expected > 0 else { return completed > 0 ? 1 : 0 }
+        return min(1, max(0, Double(completed) / Double(expected)))
+    }
+}
+
+/// Résumé de la semaine affiché par le widget « Semaine » et les accessoires.
+struct WidgetWeekSummary: Codable, Hashable, Sendable {
+    let start: Date
+    let completed: Int
+    let expected: Int
+    let days: [WidgetDayEntry]
+
+    var fraction: Double {
+        guard expected > 0 else { return 0 }
+        return min(1, max(0, Double(completed) / Double(expected)))
+    }
+}
+
 /// Instantané de la journée, produit par l'application à chaque modification.
 struct WidgetSnapshot: Codable, Hashable, Sendable {
     let generatedAt: Date
@@ -35,47 +66,78 @@ struct WidgetSnapshot: Codable, Hashable, Sendable {
     let completed: Int
     let due: Int
     let habits: [WidgetHabitEntry]
+    /// Données de la semaine. Optionnel pour rester compatible avec les
+    /// instantanés écrits par les versions précédentes.
+    var week: WidgetWeekSummary? = nil
 
     var fraction: Double {
         guard due > 0 else { return 0 }
         return min(1, Double(completed) / Double(due))
     }
 
-    static let placeholder = WidgetSnapshot(
-        generatedAt: .now,
-        day: Calendar.current.startOfDay(for: .now),
-        completed: 1,
-        due: 3,
-        habits: [
-            WidgetHabitEntry(
-                id: UUID(),
-                name: "Lecture",
-                symbolName: "book.fill",
-                letterIcon: "",
-                colorHex: "#3E9C7A",
-                isCompleted: true,
-                detail: nil
-            ),
-            WidgetHabitEntry(
-                id: UUID(),
-                name: "Marche",
-                symbolName: "figure.walk",
-                letterIcon: "",
-                colorHex: "#E08D3C",
-                isCompleted: false,
-                detail: "2/3 cette semaine"
-            ),
-            WidgetHabitEntry(
-                id: UUID(),
-                name: "Méditation",
-                symbolName: "leaf.fill",
-                letterIcon: "",
-                colorHex: "#5B7CD6",
-                isCompleted: false,
-                detail: nil
+    /// Première habitude encore à valider aujourd'hui.
+    var nextHabit: WidgetHabitEntry? {
+        habits.first { !$0.isCompleted }
+    }
+
+    static let placeholder: WidgetSnapshot = {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let monday = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let days = (0..<7).compactMap { offset -> WidgetDayEntry? in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: monday) else {
+                return nil
+            }
+            return WidgetDayEntry(
+                date: date,
+                completed: offset < 3 ? 2 : 0,
+                expected: 2,
+                isFuture: date > today
             )
-        ]
-    )
+        }
+
+        return WidgetSnapshot(
+            generatedAt: .now,
+            day: today,
+            completed: 1,
+            due: 3,
+            habits: [
+                WidgetHabitEntry(
+                    id: UUID(),
+                    name: "Lecture",
+                    symbolName: "book.fill",
+                    letterIcon: "",
+                    colorHex: "#3E9C7A",
+                    isCompleted: true,
+                    detail: nil
+                ),
+                WidgetHabitEntry(
+                    id: UUID(),
+                    name: "Marche",
+                    symbolName: "figure.walk",
+                    letterIcon: "",
+                    colorHex: "#E08D3C",
+                    isCompleted: false,
+                    detail: "2/3 cette semaine"
+                ),
+                WidgetHabitEntry(
+                    id: UUID(),
+                    name: "Méditation",
+                    symbolName: "leaf.fill",
+                    letterIcon: "",
+                    colorHex: "#5B7CD6",
+                    isCompleted: false,
+                    detail: nil
+                )
+            ],
+            week: WidgetWeekSummary(
+                start: monday,
+                completed: 6,
+                expected: 14,
+                days: days
+            )
+        )
+    }()
 }
 
 /// Lecture et écriture de l'instantané dans le stockage partagé.

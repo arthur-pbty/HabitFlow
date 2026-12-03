@@ -10,6 +10,7 @@ struct HabitDetailView: View {
 
     @State private var now = Date.now
     @State private var showingEditor = false
+    @State private var showingTimerFocus = false
     @State private var activeAlert: DetailAlert?
     @State private var isDeleted = false
 
@@ -123,6 +124,9 @@ struct HabitDetailView: View {
         }
         .sheet(isPresented: $showingEditor) {
             HabitEditorView(habit: habit)
+        }
+        .fullScreenCover(isPresented: $showingTimerFocus) {
+            TimerFocusView(habit: habit)
         }
         .alert(item: $activeAlert) { alert in
             switch alert {
@@ -327,6 +331,17 @@ struct HabitDetailView: View {
                     .monospacedDigit()
                     .foregroundStyle(isTargetReachedToday ? tint : Color.primary)
                     .contentTransition(.numericText())
+
+                Button {
+                    showingTimerFocus = true
+                    Haptics.selection()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 34, height: 34)
+                        .background(tint.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel("Ouvrir le minuteur en plein écran")
             }
 
             ProgressView(value: timerProgress)

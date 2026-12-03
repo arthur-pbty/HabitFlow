@@ -42,8 +42,14 @@ struct TodayWidget: Widget {
                 .environment(\.locale, Locale(identifier: "fr_FR"))
         }
         .configurationDisplayName("Aujourd'hui")
-        .description("Vos habitudes prévues aujourd'hui et leur progression.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Vos habitudes prévues aujourd'hui, en widget et sur l'écran verrouillé.")
+        .supportedFamilies([
+            .systemSmall,
+            .systemMedium,
+            .accessoryCircular,
+            .accessoryRectangular,
+            .accessoryInline
+        ])
     }
 }
 
@@ -65,13 +71,67 @@ struct TodayWidgetView: View {
             switch family {
             case .systemSmall:
                 compactLayout
+            case .accessoryCircular:
+                accessoryCircular
+            case .accessoryRectangular:
+                accessoryRectangular
+            case .accessoryInline:
+                accessoryInline
             default:
                 fullLayout
             }
         }
         .containerBackground(for: .widget) {
-            Color(.systemBackground)
+            if family == .accessoryCircular
+                || family == .accessoryRectangular
+                || family == .accessoryInline {
+                AccessoryWidgetBackground()
+            } else {
+                Color(.systemBackground)
+            }
         }
+    }
+
+    // MARK: - Écran verrouillé
+
+    private var accessoryCircular: some View {
+        Gauge(value: snapshot.fraction) {
+            Image(systemName: snapshot.due == 0 ? "moon.zzz.fill" : "checkmark.circle.fill")
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(accent)
+        .widgetURL(URL(string: "\(HabitFlowShared.deepLinkScheme)://today"))
+        .accessibilityLabel("Progression du jour")
+        .accessibilityValue("\(snapshot.completed) sur \(snapshot.due)")
+    }
+
+    private var accessoryRectangular: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Aujourd'hui")
+                .font(.headline)
+                .widgetAccentable()
+            Text(
+                snapshot.due == 0
+                    ? "Aucune habitude prévue"
+                    : "\(snapshot.completed)/\(snapshot.due) validées"
+            )
+            .font(.caption)
+            if let next = snapshot.nextHabit {
+                Label(next.name, systemImage: next.symbolName)
+                    .font(.caption2)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .widgetURL(URL(string: "\(HabitFlowShared.deepLinkScheme)://today"))
+    }
+
+    private var accessoryInline: some View {
+        Text(
+            snapshot.due == 0
+                ? "HabitFlow · repos"
+                : "HabitFlow · \(snapshot.completed)/\(snapshot.due) aujourd'hui"
+        )
     }
 
     private var compactLayout: some View {
