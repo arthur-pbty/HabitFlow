@@ -40,6 +40,8 @@ enum HabitFlowShared {
     static let streakWidgetKind = "HabitFlowStreakWidget"
     /// Identifiant du widget « Séance ».
     static let workoutWidgetKind = "HabitFlowWorkoutWidget"
+    /// Identifiant du widget « Une habitude ».
+    static let singleHabitWidgetKind = "HabitFlowSingleHabitWidget"
     /// Contrôles du Centre de contrôle et du bouton Action (iOS 18).
     static let nextHabitControlKind = "fr.arthurp.habitflow.control.nextHabit"
     static let workoutControlKind = "fr.arthurp.habitflow.control.workout"
@@ -241,6 +243,53 @@ struct WidgetSnapshot: Codable, Hashable, Sendable {
             )
         )
     }()
+}
+
+/// Une habitude active, résumée pour le widget « Une habitude ».
+///
+/// Contrairement à `WidgetHabitEntry`, toutes les habitudes actives sont
+/// listées, prévues aujourd'hui ou non, pour pouvoir être choisies dans la
+/// configuration du widget.
+struct WidgetHabitSummary: Codable, Identifiable, Hashable, Sendable {
+    /// État d'un des sept derniers jours.
+    enum DayState: Int, Codable, Hashable, Sendable {
+        case notDue = 0
+        case missed = 1
+        case done = 2
+    }
+
+    let id: UUID
+    let name: String
+    let symbolName: String
+    let letterIcon: String
+    let colorHex: String
+    let streak: Int
+    let bestStreak: Int
+    /// Unité courte de la série : « j », « sem. », « mois », « cycles ».
+    let streakUnit: String
+    /// Les sept derniers jours, aujourd'hui en dernier. Un jour d'aujourd'hui
+    /// encore à faire est `missed`.
+    let recentDays: [DayState]
+}
+
+/// Liste des habitudes actives, écrite par l'application à part de
+/// l'instantané du jour, car son calcul est fait hors du fil principal.
+enum WidgetCatalogStore {
+    private static let key = "habitflow.widget.catalog.v1"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: HabitFlowShared.appGroupIdentifier) ?? .standard
+    }
+
+    static func load() -> [WidgetHabitSummary] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([WidgetHabitSummary].self, from: data)) ?? []
+    }
+
+    static func save(_ summaries: [WidgetHabitSummary]) {
+        guard let data = try? JSONEncoder().encode(summaries) else { return }
+        defaults.set(data, forKey: key)
+    }
 }
 
 /// Lecture et écriture de l'instantané dans le stockage partagé.

@@ -43,6 +43,9 @@ struct StatisticsView: View {
                     overviewSection
                     motivationSection
                     insightsSection
+                    if let comparison = model.monthComparison, !comparison.isEmpty {
+                        MonthComparisonSection(comparison: comparison)
+                    }
                     weeklyChartSection
                     annualSection
                     habitBreakdownSection

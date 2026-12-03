@@ -26,7 +26,8 @@ struct BackupAndWidgetTests {
             reminderAdaptive: true,
             workoutWarmup: true,
             workoutCooldown: true,
-            nextHabitID: quit.id
+            nextHabitID: quit.id,
+            timeWindow: HabitTimeWindow(startMinutes: 360, endMinutes: 480)
         )
         let limit = Habit(
             name: "Café",
@@ -59,6 +60,7 @@ struct BackupAndWidgetTests {
         #expect(byName["Gainage"]?.workoutCooldown == true)
         #expect(byName["Gainage"]?.reminderAdaptive == true)
         #expect(byName["Gainage"]?.nextHabitID == quit.id)
+        #expect(byName["Gainage"]?.timeWindow == HabitTimeWindow(startMinutes: 360, endMinutes: 480))
         #expect(byName["Café"]?.completionMode == .limit)
         #expect(byName["Café"]?.quantityGoal == 2)
         #expect(byName["Café"]?.quantityUnit == "cafés")

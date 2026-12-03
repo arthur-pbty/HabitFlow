@@ -520,6 +520,29 @@ struct HabitFlowPersistenceTests {
         #expect(remaining.map(\.name) == ["Course"])
     }
 
+    @Test("Hors de son créneau, une habitude ne se valide pas aujourd'hui mais reste modifiable hier")
+    func timeWindowRefusesTodayOnly() throws {
+        let store = try makeStore()
+        let calendar = Calendar.habitFlow
+        let minutes = HabitTimeWindow.minutes(of: .now, calendar: calendar)
+        // Un créneau qui exclut la minute en cours.
+        let window =
+            minutes >= 60
+            ? HabitTimeWindow(startMinutes: 0, endMinutes: minutes - 30)
+            : HabitTimeWindow(startMinutes: minutes + 60, endMinutes: HabitTimeWindow.minutesPerDay)
+        let habit = Habit(name: "Réveil", createdAt: day(daysAgo: 3), timeWindow: window)
+        store.context.insert(habit)
+        try store.context.save()
+        let service = HabitService(context: store.context)
+
+        #expect(throws: HabitServiceError.self) { try service.toggleCompletion(for: habit, on: .now) }
+        #expect(!habit.isCompleted(on: .now))
+        #expect(try service.toggleCompletion(for: habit, on: day(daysAgo: 1)))
+
+        habit.completionMode = .quit
+        #expect(habit.activeTimeWindow == nil)
+    }
+
     @Test("Des vacances globales suspendent les habitudes actives, la fin anticipée les rétablit")
     func globalVacation() throws {
         let store = try makeStore()

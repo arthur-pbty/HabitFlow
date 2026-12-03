@@ -50,6 +50,61 @@ enum WidgetUpdater {
         )
     }
 
+    // MARK: - Widget « Une habitude »
+
+    private struct CatalogInput: Sendable {
+        let snapshot: HabitSnapshot
+        let symbolName: String
+        let letterIcon: String
+        let colorHex: String
+    }
+
+    private static var catalogGeneration = 0
+
+    /// Calcule les séries de chaque habitude hors du fil principal, puis
+    /// enregistre la liste si aucun calcul plus récent n'a été lancé.
+    private static func refreshCatalog(for habits: [Habit], now: Date) {
+        let inputs = habits.filter { !$0.isPaused }
+            .sorted { ($0.sortOrder, $0.createdAt) < ($1.sortOrder, $1.createdAt) }
+            .map { CatalogInput(snapshot: $0.snapshot, symbolName: $0.symbolName, letterIcon: $0.displayLetter, colorHex: $0.colorHex) }
+        catalogGeneration += 1
+        let generation = catalogGeneration
+        let computation = Task.detached(priority: .utility) { catalog(for: inputs, now: now) }
+        Task {
+            let summaries = await computation.value
+            guard generation == catalogGeneration else { return }
+            WidgetCatalogStore.save(summaries)
+            WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.singleHabitWidgetKind)
+        }
+    }
+
+    private nonisolated static func catalog(for inputs: [CatalogInput], now: Date) -> [WidgetHabitSummary] {
+        let calendar = Calendar.habitFlow
+        let statistics = StatisticsCalculator(calendar: calendar)
+        let engine = SchedulingEngine(calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        let days = (0..<7).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        return inputs.map { input in
+            let habit = input.snapshot
+            let stats = statistics.statistics(for: habit, now: now)
+            let recent = days.map { day -> WidgetHabitSummary.DayState in
+                if habit.isCompleted(normalizedDay: day) { return .done }
+                return engine.isDue(habit, normalizedDay: day, today: today) ? .missed : .notDue
+            }
+            return WidgetHabitSummary(
+                id: habit.id,
+                name: habit.name,
+                symbolName: input.symbolName,
+                letterIcon: input.letterIcon,
+                colorHex: input.colorHex,
+                streak: stats.currentStreak,
+                bestStreak: max(stats.bestStreak, stats.currentStreak),
+                streakUnit: stats.streakUnit.short,
+                recentDays: recent
+            )
+        }
+    }
+
     /// Première séance du jour : non terminée de préférence.
     private static func workoutSummary(for due: [Habit], now: Date, calendar: Calendar) -> WidgetWorkout? {
         let workouts = due.filter { $0.completionMode == .workout && !$0.workoutRoutines.isEmpty }
@@ -144,6 +199,8 @@ enum WidgetUpdater {
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.weekWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.streakWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.workoutWidgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HabitFlowShared.singleHabitWidgetKind)
+        refreshCatalog(for: habits, now: now)
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: HabitFlowShared.nextHabitControlKind)
         }

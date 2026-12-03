@@ -22,7 +22,7 @@ struct HabitRow: View {
                     .font(.body.weight(.medium))
                     .lineLimit(1)
 
-                if showsSchedule, let subtitle {
+                if showsSchedule, let subtitle = detailLine {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -114,6 +114,21 @@ struct HabitRow: View {
             return "Ajouter \(habit.effectiveQuantityStep) \(habit.displayQuantityUnit) à \(habit.name)"
         }
         return "Valider \(habit.name)"
+    }
+
+    private var detailLine: String? {
+        let parts = [subtitle, timeWindowHint].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Créneau horaire, tant que l'habitude n'est pas faite.
+    private var timeWindowHint: String? {
+        guard !isCompleted, let window = habit.activeTimeWindow else { return nil }
+        switch window.phase(at: now) {
+        case .upcoming: return "à partir de \(HabitTimeWindow.format(window.startMinutes))"
+        case .open: return window.label
+        case .closed: return "créneau passé"
+        }
     }
 
     /// Seulement ce qui aide à agir maintenant : l'avancement en cours.

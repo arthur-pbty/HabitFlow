@@ -42,6 +42,7 @@ final class HabitEditorViewModel {
     var workoutWarmup: Bool
     var workoutCooldown: Bool
     var nextHabitID: UUID?
+    var timeWindow: HabitTimeWindow?
 
     /// Exercices du programme en cours d'édition.
     var workoutExercises: [WorkoutExercise] {
@@ -177,6 +178,7 @@ final class HabitEditorViewModel {
         self.workoutWarmup = habit?.workoutWarmup ?? false
         self.workoutCooldown = habit?.workoutCooldown ?? false
         self.nextHabitID = habit?.nextHabitID
+        self.timeWindow = habit?.timeWindow
     }
 
     /// Remplit le formulaire à partir d'un modèle d'habitude.
@@ -321,6 +323,7 @@ final class HabitEditorViewModel {
         habit.nextHabitID = nextHabitID == habit.id ? nil : nextHabitID
         habit.reminderAdaptive = reminderAdaptive
         habit.deadlineGoal = deadlineGoal
+        habit.timeWindow = completionMode.isAutoValidated ? nil : timeWindow
         if previousMode == .timer, completionMode != .timer {
             habit.timerRunningSince = nil
         }

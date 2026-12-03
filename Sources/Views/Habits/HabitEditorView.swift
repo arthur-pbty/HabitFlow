@@ -479,6 +479,14 @@ struct HabitEditorView: View {
                     in: 1...HabitSnapshot.maxDailyTarget
                 )
             }
+
+            if !model.completionMode.isAutoValidated {
+                TimeWindowEditor(window: $model.timeWindow)
+            }
+        } footer: {
+            if !model.completionMode.isAutoValidated, let window = model.timeWindow {
+                Text("Aujourd'hui, l'habitude ne se valide que \(window.label). Les jours passés restent modifiables.")
+            }
         }
     }
 

@@ -105,6 +105,11 @@ final class Habit {
     /// Habitude proposée juste après celle-ci (enchaînement).
     var nextHabitID: UUID?
 
+    // MARK: 1.9.0
+
+    /// Créneau horaire de validation (`HabitTimeWindow`), encodé en JSON.
+    var timeWindowData: Data?
+
     @Relationship(deleteRule: .cascade, inverse: \HabitCompletion.habit)
     var completions: [HabitCompletion] = []
 
@@ -157,7 +162,8 @@ final class Habit {
         workoutWarmup: Bool = false,
         workoutCooldown: Bool = false,
         quitRelapses: [Date] = [],
-        nextHabitID: UUID? = nil
+        nextHabitID: UUID? = nil,
+        timeWindow: HabitTimeWindow? = nil
     ) {
         self.id = id
         self.name = name
@@ -215,6 +221,7 @@ final class Habit {
         self.workoutCooldown = workoutCooldown
         self.quitRelapsesData = quitRelapses.isEmpty ? nil : try? JSONEncoder().encode(quitRelapses.sorted())
         self.nextHabitID = nextHabitID
+        self.timeWindowData = timeWindow.flatMap { try? JSONEncoder().encode($0) }
     }
 }
 
@@ -552,6 +559,24 @@ extension Habit {
             best = max(best, marks[index].timeIntervalSince(marks[index - 1]))
         }
         return Int(best / 86_400)
+    }
+
+    // MARK: - Créneau horaire
+
+    /// Créneau dans lequel la validation du jour est acceptée.
+    var timeWindow: HabitTimeWindow? {
+        get {
+            guard let timeWindowData else { return nil }
+            return try? JSONDecoder().decode(HabitTimeWindow.self, from: timeWindowData)
+        }
+        set {
+            timeWindowData = newValue.flatMap { try? JSONEncoder().encode($0) }
+        }
+    }
+
+    /// Les modes validés automatiquement n'ont pas de créneau.
+    var activeTimeWindow: HabitTimeWindow? {
+        completionMode.isAutoValidated ? nil : timeWindow
     }
 
     // MARK: - Objectif à échéance

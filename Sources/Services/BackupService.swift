@@ -156,7 +156,8 @@ enum BackupService {
                     workoutWarmup: record.workoutWarmup ?? false,
                     workoutCooldown: record.workoutCooldown ?? false,
                     quitRelapses: record.quitRelapses ?? [],
-                    nextHabitID: record.nextHabitID
+                    nextHabitID: record.nextHabitID,
+                    timeWindow: record.timeWindow
                 )
                 context.insert(habit)
 
@@ -265,7 +266,8 @@ extension HabitFlowBackup.HabitRecord {
             workoutWarmup: habit.workoutWarmup ? true : nil,
             workoutCooldown: habit.workoutCooldown ? true : nil,
             quitRelapses: habit.quitRelapses.isEmpty ? nil : habit.quitRelapses,
-            nextHabitID: habit.nextHabitID
+            nextHabitID: habit.nextHabitID,
+            timeWindow: habit.timeWindow
         )
     }
 }

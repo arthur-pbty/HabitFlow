@@ -7,6 +7,7 @@ struct HabitFlowWidgetBundle: WidgetBundle {
         TodayWidget()
         WeekWidget()
         StreakWidget()
+        SingleHabitWidget()
         WorkoutWidget()
         HabitTimerLiveActivity()
         WorkoutLiveActivity()

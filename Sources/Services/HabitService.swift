@@ -4,6 +4,7 @@ import SwiftData
 enum HabitServiceError: LocalizedError {
     case futureDate
     case emptyHabitSet
+    case outsideTimeWindow(String)
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +12,8 @@ enum HabitServiceError: LocalizedError {
             "Impossible de valider une habitude dans le futur."
         case .emptyHabitSet:
             "Aucune habitude à supprimer."
+        case .outsideTimeWindow(let message):
+            message
         }
     }
 }
@@ -51,6 +54,7 @@ struct HabitService {
             return false
         }
 
+        try ensureWithinTimeWindow(habit, on: day)
         let before = habit.completionCount(on: day, calendar: calendar)
         switch habit.completionMode {
         case .timer:
@@ -85,6 +89,7 @@ struct HabitService {
     func setCompleted(_ completed: Bool, for habit: Habit, on date: Date) throws {
         if completed {
             guard !habit.isTargetReached(on: date, calendar: calendar) else { return }
+            try ensureWithinTimeWindow(habit, on: date)
             var guardCounter = 0
             while !habit.isTargetReached(on: date, calendar: calendar), guardCounter < 100 {
                 let added: Bool
@@ -133,6 +138,18 @@ struct HabitService {
         try context.save()
     }
 
+    // MARK: - Créneau horaire
+
+    /// Refuse une validation du jour en dehors du créneau de l'habitude.
+    /// Les journées passées restent modifiables (oubli de saisie).
+    private func ensureWithinTimeWindow(_ habit: Habit, on date: Date, now: Date = .now) throws {
+        guard let window = habit.activeTimeWindow,
+            calendar.isDate(date, inSameDayAs: now),
+            !window.contains(now, calendar: calendar)
+        else { return }
+        throw HabitServiceError.outsideTimeWindow(window.refusalMessage(at: now, calendar: calendar))
+    }
+
     // MARK: - Minuteur
 
     /// Démarre le minuteur de l'habitude si l'objectif n'est pas déjà atteint.
@@ -140,6 +157,7 @@ struct HabitService {
         guard habit.completionMode == .timer, !habit.isPaused else { return }
         guard habit.timerRunningSince == nil else { return }
         guard !habit.isTargetReached(on: now, calendar: calendar) else { return }
+        try ensureWithinTimeWindow(habit, on: now, now: now)
         habit.timerRunningSince = now
         habit.updatedAt = .now
         try context.save()
@@ -223,6 +241,7 @@ struct HabitService {
         guard habit.completionMode == .quantity else { return false }
         let day = calendar.startOfDay(for: date)
         guard day <= calendar.startOfDay(for: .now) else { throw HabitServiceError.futureDate }
+        if amount > 0 { try ensureWithinTimeWindow(habit, on: day) }
         let before = habit.completionCount(on: day, calendar: calendar)
         addQuantityInternal(amount, for: habit, on: day)
         habit.updatedAt = .now
@@ -352,6 +371,8 @@ struct HabitService {
         guard total > 0 else { return false }
         let previous = habit.workoutDone(on: day, calendar: calendar)
         let clamped = min(max(steps, 0), total)
+        // La séance doit commencer dans le créneau ; elle peut ensuite le dépasser.
+        if previous == 0, clamped > 0 { try ensureWithinTimeWindow(habit, on: day) }
         let dayCompletions = completions(for: habit, on: day)
         var finished = false
 

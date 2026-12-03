@@ -28,6 +28,8 @@ final class StatisticsViewModel {
     var habitRows: [HabitStatRow] = []
     /// Constats, calculés au rafraîchissement plutôt qu'à chaque rendu.
     var insights: [Insight] = []
+    /// Ce mois-ci comparé au mois précédent.
+    var monthComparison: MonthComparison?
     var chartDays = 7
     var lastRefresh = Date.now
 
@@ -43,6 +45,7 @@ final class StatisticsViewModel {
         weekdaySuccess = calculator.weekdaySuccess(for: snapshots, days: chartDays, now: now)
 
         annualActivity = calculator.dailyActivity(for: snapshots, days: 365, now: now)
+        monthComparison = MonthComparisonBuilder().comparison(for: snapshots, now: now)
         insights = Self.insights(for: habits.filter { !$0.isPaused }, now: now)
         let annualCompleted = monthlyActivity.reduce(0) { $0 + $1.completed }
         let annualExpected = monthlyActivity.reduce(0) { $0 + $1.expected }
